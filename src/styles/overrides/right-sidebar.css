@@ -162,3 +162,7 @@ div[data-testid='NPV_Panel_OpenDiv']
 .Root__right-sidebar-fauxMainViewEnd > div {
   background: transparent;
 }
+
+.Root__right-sidebar-peek {
+  overflow: hidden;
+}
