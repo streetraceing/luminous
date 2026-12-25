@@ -15,6 +15,7 @@ export class Settings {
   private static savedValues = new Map<string, unknown>();
   private static persistTimer: number | null = null;
   private static initialized = false;
+  private static lastSaved: string | null = null;
   private static batchDepth = 0;
   private static persistQueued = false;
 
@@ -36,7 +37,12 @@ export class Settings {
       const value = this.normalizeValue(definition, this.savedValues.get(key));
       this.values.set(key, value);
       this.savedValues.set(key, value);
-      this.apply(key, definition, value);
+    });
+
+    // Apply after normalization so dependent controls see the saved
+    // source/background pair, even if registered in the opposite order.
+    this.registry.forEach((definition, key) => {
+      this.apply(key, definition, this.values.get(key)!);
     });
 
     window.addEventListener('pagehide', this.handlePageHide);
@@ -61,6 +67,7 @@ export class Settings {
     this.batchDepth = 0;
     this.persistQueued = false;
     this.initialized = false;
+    this.lastSaved = null;
   }
 
   static register<T extends SettingValue>(
@@ -225,6 +232,7 @@ export class Settings {
         parsed !== null &&
         !Array.isArray(parsed)
       ) {
+        this.lastSaved = saved;
         return parsed as Record<string, unknown>;
       }
     } catch (error) {
@@ -306,16 +314,12 @@ export class Settings {
   }
 
   private static persistNow(): void {
-    const saved: Record<string, SettingValue> = {};
-
-    // Persist exactly the registered settings so values of removed keys are
-    // dropped from the stored snapshot instead of lingering forever.
-    this.registry.forEach((definition, key) => {
-      saved[key] = this.values.get(key) ?? definition.default;
-    });
+    const snapshot = JSON.stringify(this.snapshot());
+    if (snapshot === this.lastSaved) return;
 
     try {
-      Spicetify.LocalStorage.set(this.STORAGE_KEY, JSON.stringify(saved));
+      Spicetify.LocalStorage.set(this.STORAGE_KEY, snapshot);
+      this.lastSaved = snapshot;
     } catch (error) {
       Luminous.Logger.error('Settings', 'Failed to persist settings', error);
     }

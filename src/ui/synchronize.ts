@@ -10,30 +10,14 @@ import {
   mutationTouchesSelector,
 } from './domPulse';
 import { MainViewPulse } from './mainViewPulse';
+import {
+  PLAYLIST_STRUCTURE_SELECTOR,
+  MAIN_VIEW_STATE_SELECTOR,
+} from './pageSelectors';
 import { CINEMA_VIDEO_SKIP_SELECTOR } from './mediaSelectors';
 
 const PLAYLIST_BACKGROUND_CLASS = 'luminous-playlist-background';
 const PLAYLIST_BACKGROUND_VAR = '--luminous-playlist-background-image';
-
-const PLAYLIST_STRUCTURE_SELECTOR = [
-  '.main-view-container',
-  '.before-scroll-node',
-  '[data-testid="playlist-page"]',
-  '[data-testid="playlist-tracklist"]',
-  '[data-testid="entity-header"]',
-].join(',');
-
-const MAIN_VIEW_STATE_SELECTOR = [
-  '[data-testid="playlist-page"]',
-  '[data-testid="playlist-tracklist"]',
-  '.marketplace-content',
-  '#searchPage',
-  'section[data-testid="episode"]',
-  'section[data-test-uri^="spotify:artist:"]',
-  'section[data-testid="home-page"]',
-  'div[data-testid="test-ref-div"]',
-  '[data-testid="entity-header"]',
-].join(',');
 
 // `Root__top-container` is a Spicetify-aliased class; Spotify rotates the
 // underlying hash per build (1.3.3 in Oct 2026) and Spicetify ships the
@@ -60,6 +44,7 @@ export function detectSpotifyShell(): string | null {
       return selector;
     }
   }
+  lastDetectedShell = null;
   return null;
 }
 
@@ -411,83 +396,40 @@ export class Synchronize {
   }
 
   static uiMountWatcher(): SyncController {
-    let disposed = false;
-    let waitingSince: number | null = null;
-    let bootDeadline: number | null = null;
     const BOOT_FALLBACK_MS = 4000;
-
-    function hasSpotifyShell(): boolean {
-      return detectSpotifyShell() !== null;
-    }
-
-    function hasSpotifyUi(): boolean {
-      return !!(
-        document.querySelector('.main-view-container') ||
-        document.querySelector('[data-testid="main-view"]') ||
-        document.querySelector('#main-view')
-      );
-    }
-
-    function hasPlayerTrack(): boolean {
-      try {
-        return !!Spicetify?.Player?.data?.item;
-      } catch {
-        return false;
-      }
-    }
+    let bootDeadline: number | undefined;
 
     function check() {
-      if (disposed) return;
-
-      if (!hasSpotifyShell()) {
-        // If Player has a track but no shell selector matched (outdated
-        // Spicetify css-map), arm a one-shot deadline so the user is not
-        // stranded on a black screen. The dynamic background will render
-        // even though the canonical selector is unavailable.
-        if (hasPlayerTrack()) {
-          if (bootDeadline === null) {
-            bootDeadline = window.setTimeout(() => {
-              bootDeadline = null;
-              if (disposed) return;
-              if (getUiHealth().status !== 'booting') return;
-
-              Logger.warn(
-                'Main',
-                'Spotify shell selector not found; promoting to ready because Player has a track. Spicetify ≥ 2.45.2 is required for Spotify 1.3.3+.',
-              );
-              waitingSince = null;
-              setUiHealth({ status: 'ready', brokenSince: null });
-            }, BOOT_FALLBACK_MS);
-          }
-        } else if (bootDeadline !== null) {
-          window.clearTimeout(bootDeadline);
-          bootDeadline = null;
-        }
-
-        waitingSince = null;
-        setUiHealth({ status: 'booting', brokenSince: null });
-        return;
-      }
-
-      if (bootDeadline !== null) {
+      // Every shell selector already identifies a main view. Avoid a
+      // second scan and keep a playing scene alive through route swaps.
+      if (detectSpotifyShell()) {
         window.clearTimeout(bootDeadline);
-        bootDeadline = null;
-      }
-
-      if (hasSpotifyUi()) {
-        waitingSince = null;
-        setUiHealth({ status: 'ready', brokenSince: null });
+        bootDeadline = undefined;
+        setUiHealth({ status: 'ready' });
         return;
       }
 
-      if (waitingSince === null) {
-        waitingSince = Date.now();
-        Logger.info('Main', 'Waiting for Spotify UI mount...');
+      if (!Luminous.Song.getSync()) {
+        setUiHealth({ status: 'booting' });
+        return;
       }
+      if (getUiHealth().status === 'ready' || bootDeadline !== undefined)
+        return;
 
-      setUiHealth({ status: 'waiting', brokenSince: waitingSince });
+      bootDeadline = window.setTimeout(() => {
+        bootDeadline = undefined;
+        if (!detectSpotifyShell()) {
+          Logger.warn(
+            'Main',
+            'Spotify shell selector not found. Using the active track as a fallback.',
+          );
+        }
+        setUiHealth({ status: 'ready' });
+      }, BOOT_FALLBACK_MS);
     }
 
+    // Player data can arrive without a corresponding DOM mutation.
+    Luminous.Song.addEventListener('ready', check);
     const unsubscribeDomPulse = DomPulse.subscribe(check, {
       filter: (records) =>
         mutationAddsOrRemovesSelector(
@@ -506,22 +448,16 @@ export class Synchronize {
 
     return {
       disconnect() {
-        disposed = true;
-        if (bootDeadline !== null) {
-          window.clearTimeout(bootDeadline);
-          bootDeadline = null;
-        }
+        window.clearTimeout(bootDeadline);
+        Luminous.Song.removeEventListener('ready', check);
         unsubscribeDomPulse();
         unsubscribeMainViewPulse();
-        waitingSince = null;
-        setUiHealth({ status: 'booting', brokenSince: null });
+        setUiHealth({ status: 'booting' });
       },
     };
   }
 
   static observeCinema(): SyncController {
-    let observer: MutationObserver | null = null;
-    let scheduled = false;
     let cinemaRoot: HTMLElement | null = null;
 
     function clearCinemaMarkers() {
@@ -561,44 +497,8 @@ export class Synchronize {
       );
     }
 
-    function cleanupAttributes() {
-      scheduled = false;
-      const html = document.documentElement;
-
-      if (html.hasAttribute('data-transition')) {
-        html.removeAttribute('data-transition');
-      }
-
-      [
-        'data-right-sidebar-open-preenter',
-        'data-right-sidebar-open-preexit',
-        'data-right-sidebar-open-duringexit',
-        'data-right-sidebar-open-postexit',
-      ].forEach((attribute) => {
-        if (html.hasAttribute(attribute)) html.removeAttribute(attribute);
-      });
-    }
-
-    function scheduleCleanup() {
-      if (scheduled) return;
-      scheduled = true;
-      queueMicrotask(cleanupAttributes);
-    }
-
-    observer = new MutationObserver(scheduleCleanup);
-    observer.observe(document.documentElement, {
-      attributes: true,
-      attributeFilter: [
-        'data-transition',
-        'data-right-sidebar-open-preenter',
-        'data-right-sidebar-open-duringenter',
-        'data-right-sidebar-open-postenter',
-        'data-right-sidebar-open-preexit',
-        'data-right-sidebar-open-duringexit',
-        'data-right-sidebar-open-postexit',
-      ],
-    });
-    cleanupAttributes();
+    // Spotify owns the transition attributes on <html>. Removing them
+    // mid-animation can interrupt sidebar and cinema transitions.
     syncCinemaMarkers();
 
     const unsubscribeDomPulse = DomPulse.subscribe(syncCinemaMarkers, {
@@ -618,12 +518,9 @@ export class Synchronize {
 
     return {
       disconnect() {
-        observer?.disconnect();
-        observer = null;
         unsubscribeDomPulse();
         unsubscribeMainViewPulse();
         clearCinemaMarkers();
-        scheduled = false;
       },
     };
   }

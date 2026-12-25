@@ -22,6 +22,11 @@ export type LuminousSettingValues = {
   backgroundMotion: MotionMode;
   motionDuration: number;
   reduceMotion: boolean;
+  spotifyOptimizations: boolean;
+  spotifyListOptimization: boolean;
+  spotifyScrollPause: boolean;
+  spotifyInstantHover: boolean;
+
   backgroundEnergy: 'adaptive';
 };
 
@@ -190,6 +195,22 @@ export const settingDefinitions: {
       Luminous.Palette.setMotionDuration(value);
     },
   },
+  spotifyOptimizations: {
+    default: true,
+    normalize: booleanNormalizer(true),
+  },
+  spotifyListOptimization: {
+    default: true,
+    normalize: booleanNormalizer(true),
+  },
+  spotifyScrollPause: {
+    default: true,
+    normalize: booleanNormalizer(true),
+  },
+  spotifyInstantHover: {
+    default: true,
+    normalize: booleanNormalizer(true),
+  },
   reduceMotion: {
     default: false,
     normalize: booleanNormalizer(false),
@@ -319,6 +340,38 @@ export const settingsUi: readonly SettingUiDefinition[] = [
     label: 'Reduce motion',
     description: 'Stops Luminous animation regardless of system preference.',
     section: 'motion',
+    control: 'toggle',
+  },
+  {
+    key: 'spotifyOptimizations',
+    label: 'Spotify optimizations',
+    description:
+      'Turn all Spotify optimizations on or off. Your individual choices are saved.',
+    section: 'advanced',
+    control: 'toggle',
+  },
+  {
+    key: 'spotifyListOptimization',
+    label: 'Optimize track lists',
+    description:
+      'Skip redundant theme updates when Spotify recycles playlist rows.',
+    section: 'advanced',
+    control: 'toggle',
+  },
+  {
+    key: 'spotifyScrollPause',
+    label: 'Pause effects while scrolling',
+    description:
+      'Hold background motion while scrolling Spotify pages and sidebars.',
+    section: 'advanced',
+    control: 'toggle',
+  },
+  {
+    key: 'spotifyInstantHover',
+    label: 'Instant hover',
+    description:
+      'Skip transitions on Spotify track rows, library items and cards.',
+    section: 'advanced',
     control: 'toggle',
   },
 ] as const;

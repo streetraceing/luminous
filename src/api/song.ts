@@ -14,6 +14,7 @@ export class Song {
   private static listeners = new Map<SongEvent, Set<SongListener>>();
   private static ready = false;
   private static eventsBound = false;
+  private static initialization?: AbortController;
   private static initPromise: Promise<void> | null = null;
   private static initialTrackTimer: number | null = null;
   private static readyPromise: Promise<void> = Promise.resolve();
@@ -35,14 +36,22 @@ export class Song {
     if (this.eventsBound) return Promise.resolve();
     if (this.initPromise) return this.initPromise;
 
-    this.initPromise = this.initialize(timeout).finally(() => {
-      this.initPromise = null;
-    });
+    const controller = new AbortController();
+    this.initialization = controller;
+    this.initPromise = this.initialize(timeout, controller.signal).finally(
+      () => {
+        if (this.initialization !== controller) return;
+        this.initialization = undefined;
+        this.initPromise = null;
+      },
+    );
 
     return this.initPromise;
   }
 
   static destroy(): void {
+    this.initialization?.abort();
+    this.initialization = undefined;
     if (this.eventsBound) {
       try {
         Spicetify.Player.removeEventListener(
@@ -120,32 +129,47 @@ export class Song {
     return this.getSync();
   }
 
-  private static async initialize(timeout: number): Promise<void> {
-    await this.waitForPlayer(timeout);
+  private static async initialize(
+    timeout: number,
+    signal: AbortSignal,
+  ): Promise<void> {
+    await this.waitForPlayer(timeout, signal);
+    if (signal.aborted) return;
     this.bindEvents();
 
     if (!this.syncCurrentTrack()) this.startInitialTrackSync(timeout);
   }
 
-  private static waitForPlayer(timeout: number): Promise<void> {
+  private static waitForPlayer(
+    timeout: number,
+    signal: AbortSignal,
+  ): Promise<void> {
     return new Promise((resolve, reject) => {
       const start = performance.now();
+      let frame: number;
+      const cancel = () => {
+        cancelAnimationFrame(frame);
+        resolve();
+      };
+      signal.addEventListener('abort', cancel, { once: true });
 
       const check = () => {
         if (
           typeof Spicetify !== 'undefined' &&
           typeof Spicetify.Player?.addEventListener === 'function'
         ) {
+          signal.removeEventListener('abort', cancel);
           resolve();
           return;
         }
 
         if (performance.now() - start > timeout) {
+          signal.removeEventListener('abort', cancel);
           reject(new Error(this.PLAYER_TIMEOUT_MESSAGE));
           return;
         }
 
-        requestAnimationFrame(check);
+        frame = requestAnimationFrame(check);
       };
 
       check();

@@ -612,7 +612,11 @@ html:not(.luminous-reduce-motion).luminous-motion-float
 /* VisibilityHoldFeature pauses ambient animation while Spotify is hidden
    and keeps it paused for two rendered frames after the window returns
    (see VisibilityHoldFeature.ts for the rationale). */
-html.luminous-visibility-hold
+html:is(
+    .luminous-visibility-hold,
+    .luminous-scroll-hold,
+    .luminous-settings-open
+  )
   :is(
     #luminous-dynamic-background .luminous-background-media-stage,
     .luminous-background-effects,

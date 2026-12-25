@@ -4,21 +4,29 @@ Settings are schema-backed and persisted under the `luminous-settings` LocalStor
 
 ## Active settings
 
-| Key                    | Default    | Range / values            | Runtime effect                                                      |
-| ---------------------- | ---------- | ------------------------- | ------------------------------------------------------------------- |
-| `dynamicBackground`    | `true`     | boolean                   | Enables/disables media and Canvas discovery/work.                   |
-| `backgroundSource`     | `auto`     | `auto`, `artwork`         | Enables Canvas discovery or disables it for artwork-only mode.      |
-| `musicVideoBackground` | `video`    | `video`, `artwork`        | Selects media for full-length NPV video only; requires Auto source. |
-| `dynamicPalette`       | `true`     | boolean                   | Enables adaptive cover-derived lighting.                            |
-| `backgroundBlur`       | `24`       | 0–48 px                   | Media blur.                                                         |
-| `backgroundBrightness` | `75`       | 30–120 %                  | Media brightness.                                                   |
-| `uiOpacity`            | `50`       | 0–100 %                   | Opacity of translucent Spotify surfaces.                            |
-| `uiBlur`               | `16`       | 0–32 px                   | Glass-surface blur.                                                 |
-| `paletteStrength`      | `24`       | 0–50                      | Adaptive-effect opacity.                                            |
-| `backgroundMotion`     | `drift`    | `still`, `drift`, `float` | Uses the stable pre-refactor motion modes.                          |
-| `motionDuration`       | `20`       | 8–60 s                    | Scales media/effect motion timing.                                  |
-| `reduceMotion`         | `false`    | boolean                   | Adds `luminous-reduce-motion`; CSS also honors the OS media query.  |
-| `backgroundEnergy`     | `adaptive` | compatibility-only        | Preserved normalized legacy value.                                  |
+| Key                       | Default    | Range / values            | Runtime effect                                                      |
+| ------------------------- | ---------- | ------------------------- | ------------------------------------------------------------------- |
+| `dynamicBackground`       | `true`     | boolean                   | Enables/disables media and Canvas discovery/work.                   |
+| `backgroundSource`        | `auto`     | `auto`, `artwork`         | Enables Canvas discovery or disables it for artwork-only mode.      |
+| `musicVideoBackground`    | `video`    | `video`, `artwork`        | Selects media for full-length NPV video only; requires Auto source. |
+| `dynamicPalette`          | `true`     | boolean                   | Enables adaptive cover-derived lighting.                            |
+| `backgroundBlur`          | `24`       | 0–48 px                   | Media blur.                                                         |
+| `backgroundBrightness`    | `75`       | 30–120 %                  | Media brightness.                                                   |
+| `uiOpacity`               | `50`       | 0–100 %                   | Opacity of translucent Spotify surfaces.                            |
+| `uiBlur`                  | `16`       | 0–32 px                   | Glass-surface blur.                                                 |
+| `paletteStrength`         | `24`       | 0–50                      | Adaptive-effect opacity.                                            |
+| `backgroundMotion`        | `drift`    | `still`, `drift`, `float` | Uses the stable pre-refactor motion modes.                          |
+| `motionDuration`          | `20`       | 8–60 s                    | Scales media/effect motion timing.                                  |
+| `reduceMotion`            | `false`    | boolean                   | Adds `luminous-reduce-motion`; CSS also honors the OS media query.  |
+| `spotifyOptimizations`    | `true`     | boolean                   | Master switch for the following three settings.                     |
+| `spotifyListOptimization` | `true`     | boolean                   | Skip non-structural track-row updates.                              |
+| `spotifyScrollPause`      | `true`     | boolean                   | Pause decorative motion during Spotify scrolls.                     |
+| `spotifyInstantHover`     | `true`     | boolean                   | Remove transitions on supported list and card surfaces.             |
+| `backgroundEnergy`        | `adaptive` | compatibility-only        | Preserved normalized legacy value.                                  |
+
+The four Spotify switches live under **Advanced**. Disabling the master hides the three controls and suspends their effects without changing their saved values. Visual presets leave these preferences alone. Reset restores all four switches. Older profiles use the defaults for missing keys.
+
+Settings are normalized before applying any callbacks so dependent controls read a consistent snapshot. Unchanged serialized snapshots skip the storage write.
 
 ## Removed experimental controls
 

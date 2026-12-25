@@ -8,17 +8,16 @@ Boot order:
 
 1. destroy an already injected Luminous runtime if present;
 2. expose the new `window.Luminous` API;
-3. mark the runtime active;
-4. register and initialize settings;
+3. register settings and initialize them if Spicetify storage is available;
+4. mark the runtime active and start the one-shot splash on a visible cold launch;
 5. start `Song.init()`;
-6. mount the React feature shell through Spotify's own React/ReactDOM runtime.
+6. initialize any pending settings and mount the React feature shell through Spotify's own React/ReactDOM runtime.
 
 ## Feature shell
 
 `App` contains:
 
-- `SplashFeature` - startup status only; it does not keep a document-wide DOM observer alive after boot;
-- `SynchronizeFeature` - Spotify DOM compatibility and page-state synchronization;
+- `SynchronizeFeature` - Spotify optimizations, DOM compatibility and page-state synchronization;
 - `VisibilityHoldFeature` - freezes ambient CSS animation while Spotify is hidden and releases the hold two rendered frames after the window returns;
 - `DynamicBackgroundFeature` - joins Song, Canvas, Palette, Background, settings, and UI health;
 - `ThemeMenuFeature` - settings modal and diagnostics.
@@ -33,11 +32,12 @@ Ad blockers and Spotify both mutate the DOM frequently. Luminous therefore avoid
 
 `MainViewPulse` owns one observer for the main-view subtree. Both pulse services resolve `#main-view` first and `[data-testid="main-view"]` second, so a missing ID does not turn page churn into global work. Playlist/header/page-state consumers share that observer instead of each creating another subtree observer. Connected roots are reused without another selector query on each dispatch. A saturated global catch-up only forwards a main-view refresh when the root actually changed; the page observer handles its own saturation and visibility catch-up.
 
+Both observers use separate instances of `MutationPulse` for scheduling, subscriptions and diagnostics. Overflow during the 750 ms cooldown schedules a final refresh even if the mutation stream ends. Hiding the document or stopping the observer cancels pending frames and timers. The Cinema bridge leaves native transition attributes on `<html>` under Spotify control.
+
 Narrow state still uses narrow observers where they are cheaper and more precise:
 
 - the current playlist background source: `style`/`class` only on that one element;
 - the left sidebar: `class` only on `#Desktop_LeftSidebar_Id`;
-- Cinema transition cleanup: a small attribute observer on `<html>` only;
 - the currently selected Canvas video: media events only.
 
 This architecture is specifically intended to prevent an ad blocker mutation storm from waking every Luminous feature on every frame.

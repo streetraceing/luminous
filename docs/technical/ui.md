@@ -27,7 +27,7 @@ This replaces the active broad `:has()` selectors used by Luminous with simple c
 
 Page-state and playlist-artwork filters now key off added/removed page/header hooks rather than every mutation under a tracklist. Background-source subtree replacement and its local style observer remain active, as do late artist-image updates and direct content changes on reused route roots. Existing marker classes are only written when missing. Full refreshes on saturated pulses and visibility return are unchanged.
 
-Repeated main-view CSS exclusions use the existing `luminous-page-marketplace` marker instead of rescanning for a nested `.marketplace-content` in five negative `:has()` selectors. The visual declarations are unchanged. The splash loader pauses once the splash is hidden rather than running indefinitely behind the UI.
+Repeated main-view CSS exclusions use the existing `luminous-page-marketplace` marker instead of rescanning for a nested `.marketplace-content` in five negative `:has()` selectors. The visual declarations are unchanged.
 
 Playlist artwork synchronization keeps a single attribute observer only on the current source element (`.before-scroll-node > div > :first-child`, the playlist background-image element) and mirrors its background onto the current `[data-testid="entity-header"]`. If Spotify reuses the header as that source, the bridge does not observe or rewrite it: mirroring the composed header background back into itself would recursively grow its gradient list on every frame. The native header background is left intact in that case. The left sidebar expansion state is width-based because the sidebar's collapsed/expanded classes are hashed.
 
@@ -45,13 +45,18 @@ The dynamic NPV artist card and its direct artist-details footer use structural 
 
 ## Splash
 
-The splash is driven by shared UI health. It does not own a document-wide MutationObserver. The bootstrap CSS fallback is controlled by `luminous-bootstrap-pending` and is removed after the Spotify shell becomes available.
+The runtime starts one non-interactive DOM overlay before React mounts. It waits for the shared ready signal with a minimum display target of 380 ms and at least 50 ms after readiness. A separate 2600 ms deadline starts the 200 ms fade even if React or the shell never mounts. The overlay is removed on opacity transition end, with a timer fallback. Reduced motion skips the pulse and fade. Hidden launches and hot replacements skip the overlay. Hiding or destroying the runtime releases it immediately.
+
+## Optional Spotify optimizations
+
+The Advanced master switch gates three independent settings. List filtering recognizes row changes within known track lists and excludes artist routes and playlist art sources. Shared page and media selectors protect structural replacements. The filter examines at most 512 changed nodes per batch before falling back to normal scheduling. A passive capture listener freezes decorative animation during Spotify scrolling and releases it after 160 ms of inactivity. Visibility and settings holds work independently. Instant hover sets transition delay and duration to zero only on supported row and card surfaces. Disabling these features restores normal processing and removes active holds and overrides.
 
 ## Diagnostics
 
 `Diagnostics.get()` returns build/runtime/settings/environment data plus performance counters from both pulse services:
 
 - mutation callback batches received;
+- filtered track-row records in `performance.mainViewPulse.ignoredRowRecords`;
 - coalesced dispatch frames;
 - subscriber dispatch count;
 - raw mutation records observed and global records skipped because `MainViewPulse` owns them;
@@ -66,7 +71,7 @@ Spotify DOM is not a stable API. Prefer IDs/portal anchors, narrow observers, an
 
 ## Shell detection
 
-`Synchronize.uiMountWatcher()` gates the dynamic background, splash, and palette on the availability of the Spotify shell. The canonical selector is `.Root__top-container #main-view`, but `Root__top-container` is a Spicetify-aliased class: Spotify rotates the underlying hashed CSS-module name per build, and Spicetify ships the matching alias entry only in a later css-map update (Spotify 1.3.3 + Spicetify 2.45.2 is the most recent example, PR #3996). When the user is on an outdated Spicetify, the canonical selector stops matching even though the React tree is intact.
+`Synchronize.uiMountWatcher()` gates the dynamic background, splash dismissal, and palette on the availability of the Spotify shell. The canonical selector is `.Root__top-container #main-view`, but `Root__top-container` is a Spicetify-aliased class: Spotify rotates the underlying hashed CSS-module name per build, and Spicetify ships the matching alias entry only in a later css-map update (Spotify 1.3.3 + Spicetify 2.45.2 is the most recent example, PR #3996). When the user is on an outdated Spicetify, the canonical selector stops matching even though the React tree is intact.
 
 To survive that window, the watcher probes a list of stable selectors in priority order, exported as `detectSpotifyShell()`:
 
@@ -79,4 +84,4 @@ To survive that window, the watcher probes a list of stable selectors in priorit
 
 As a defensive belt-and-suspenders for future renames that touch even the ID or `data-testid` hooks, the watcher also arms a one-shot 4-second deadline: if the Spicetify Player has loaded a track but no shell selector has matched yet, `uiHealth` is promoted to `"ready"` so `DynamicBackgroundFeature` can render the artwork immediately instead of stranding the user on a black screen. A `Logger.warn` is emitted so the issue is visible in the console and in any subsequent diagnostics report.
 
-Diagnostics now expose `runtime.shellSelector`, the selector that last matched. `null` means none matched and the Player-based fallback is in effect; the user should be advised to upgrade Spicetify to a version that ships the css-map entry for their Spotify build.
+Diagnostics now expose `runtime.shellSelector`, the selector matched on the most recent check. `null` means none matched and the Player fallback may still be pending; the user should be advised to upgrade Spicetify to a version that ships the css-map entry for their Spotify build.

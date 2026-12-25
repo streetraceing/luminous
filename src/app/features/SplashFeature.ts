@@ -1,127 +1,92 @@
-import { getReact, useEffect, useMemo, useRef, useState } from '../react';
-import { getUiHealth, subscribeUiHealth, UiHealthState } from '../../ui/health';
+import { subscribeUiHealth } from '../../ui/health';
 
-const MIN_VISIBLE_MS = 600;
+const MIN_VISIBLE_MS = 380;
 const MAX_VISIBLE_MS = 2600;
-const HELP_HINT_DELAY_MS = 1500;
-const SCRIPT_STARTED_AT = Date.now();
+const FADE_MS = 200;
 
-export function SplashFeature() {
-  const React = getReact();
-  const effect = useEffect();
-  const memo = useMemo();
-  const ref = useRef();
-  const state = useState();
+// A single surface spans both sides of React startup. A late shell can
+// never bring it back, even when the client starts in a hidden window.
+export function startSplash(onRemove: () => void): (() => void) | undefined {
+  if (document.hidden) return;
 
-  const [visible, setVisible] = state(true);
-  const [health, setHealth] = state<UiHealthState>(() => getUiHealth());
-  const [now, setNow] = state(() => Date.now());
-  const mountedAt = ref<number | null>(null);
-  const finished = ref(false);
-  const shellPresent = health.status !== 'booting';
+  const splash = document.createElement('div');
+  splash.className = 'luminous-splash';
+  splash.setAttribute('role', 'status');
+  splash.style.setProperty('--luminous-splash-fade', `${FADE_MS}ms`);
+  const brand = document.createElement('span');
+  brand.textContent = 'Luminous';
+  splash.append(brand);
 
-  effect(() => {
-    if (!shellPresent) return;
-    document.documentElement.classList.remove('luminous-bootstrap-pending');
-  }, [shellPresent]);
+  let startedAt = 0;
+  let readyTimer: number | undefined;
+  let removalTimer: number | undefined;
+  let unsubscribe: (() => void) | undefined;
+  let closing = false;
+  const deadline = window.setTimeout(close, MAX_VISIBLE_MS);
 
-  effect(() => {
-    if (!visible) return;
-    return subscribeUiHealth(setHealth);
-  }, [visible]);
+  function stopWaiting() {
+    document.removeEventListener('DOMContentLoaded', mount);
+    window.clearTimeout(deadline);
+    window.clearTimeout(readyTimer);
+    unsubscribe?.();
+    unsubscribe = undefined;
+  }
 
-  effect(() => {
-    if (!shellPresent || finished.current) return;
+  function remove() {
+    stopWaiting();
+    window.clearTimeout(removalTimer);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    splash.removeEventListener('transitionend', onFadeEnd);
+    splash.remove();
+    onRemove();
+  }
 
-    if (mountedAt.current === null) {
-      mountedAt.current = SCRIPT_STARTED_AT;
+  function onVisibilityChange() {
+    if (document.hidden) remove();
+  }
+
+  function onFadeEnd(event: TransitionEvent) {
+    if (event.target === splash && event.propertyName === 'opacity') remove();
+  }
+
+  function close() {
+    if (closing) return;
+    closing = true;
+    stopWaiting();
+    if (
+      !splash.isConnected ||
+      document.hidden ||
+      Luminous.Settings.get('reduceMotion') ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      remove();
+      return;
     }
 
-    const elapsed = Date.now() - mountedAt.current;
-    const targetDuration =
-      health.status === 'ready' ? MIN_VISIBLE_MS : MAX_VISIBLE_MS;
-    const remaining = Math.max(0, targetDuration - elapsed);
+    splash.addEventListener('transitionend', onFadeEnd);
+    splash.classList.add('luminous-splash--leaving');
+    // Also remove it if a custom stylesheet suppresses transitionend.
+    removalTimer = window.setTimeout(remove, FADE_MS + 80);
+  }
 
-    const timeoutId = window.setTimeout(() => {
-      finished.current = true;
-      setVisible(false);
-    }, remaining);
+  function mount() {
+    if (!document.body || document.hidden) return remove();
+    startedAt = performance.now();
+    document.body.append(splash);
+    unsubscribe = subscribeUiHealth(({ status }) => {
+      window.clearTimeout(readyTimer);
+      if (status !== 'ready') return;
+      const elapsed = performance.now() - startedAt;
+      // Give React a paint opportunity even on a slow client.
+      readyTimer = window.setTimeout(
+        close,
+        Math.max(50, MIN_VISIBLE_MS - elapsed),
+      );
+    });
+  }
 
-    return () => window.clearTimeout(timeoutId);
-  }, [health.status, shellPresent]);
-
-  effect(() => {
-    if (!shellPresent || !visible || health.status !== 'waiting') return;
-
-    const intervalId = window.setInterval(() => {
-      setNow(Date.now());
-    }, 500);
-
-    return () => window.clearInterval(intervalId);
-  }, [health.status, shellPresent, visible]);
-
-  const message = memo(() => {
-    if (health.status === 'waiting' && health.brokenSince) {
-      return `Waiting for Spotify UI... (${formatSeconds(now - health.brokenSince)})`;
-    }
-
-    if (health.status === 'ready') {
-      return 'Welcome back. Lighting up Spotify...';
-    }
-
-    return 'Starting Luminous...';
-  }, [health.brokenSince, health.status, now]);
-
-  const showHelpHint =
-    health.status === 'waiting' &&
-    health.brokenSince !== null &&
-    now - health.brokenSince >= HELP_HINT_DELAY_MS;
-
-  if (!shellPresent) return null;
-
-  return React.createElement(
-    'div',
-    {
-      className: `luminous-splash${visible ? '' : ' luminous-splash--hidden'}`,
-      'aria-hidden': visible ? 'false' : 'true',
-    },
-    React.createElement(
-      'div',
-      { className: 'luminous-splash__panel' },
-      React.createElement(
-        'div',
-        { className: 'luminous-splash__mark' },
-        React.createElement('svg', {
-          className: 'luminous-splash__luminous-icon',
-          viewBox: '0 0 16 16',
-          'aria-hidden': 'true',
-          focusable: 'false',
-          dangerouslySetInnerHTML: {
-            __html: Spicetify.SVGIcons?.brightness ?? '',
-          },
-        }),
-      ),
-      React.createElement(
-        'div',
-        { className: 'luminous-splash__copy' },
-        React.createElement('span', null, 'Luminous'),
-        React.createElement('small', null, message),
-      ),
-      React.createElement(
-        'div',
-        { className: 'luminous-splash__loader' },
-        React.createElement('span'),
-      ),
-      showHelpHint &&
-        React.createElement(
-          'div',
-          { className: 'luminous-splash__hint' },
-          'Spotify is taking longer than expected. The splash will close automatically.',
-        ),
-    ),
-  );
-}
-
-function formatSeconds(duration: number): string {
-  return `${Math.max(0, Math.floor(duration / 1000))}s`;
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  if (document.body) mount();
+  else document.addEventListener('DOMContentLoaded', mount, { once: true });
+  return remove;
 }

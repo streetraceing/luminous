@@ -16,6 +16,8 @@ export function mountLuminousApp(): void {
   waitForReactRuntime(revision)
     .then(() => {
       if (revision !== mountRevision) return;
+      // If the theme ran before Spicetify, read the saved profile now.
+      Luminous.Settings.init();
       renderApp();
     })
     .catch((error) => {

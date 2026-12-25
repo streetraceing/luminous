@@ -581,15 +581,6 @@ html.luminous-reduce-motion
 }
 
 /* Settings performance mode: keep the underlying scene visually stable while editing. */
-html.luminous-settings-open
-  :is(
-    #luminous-dynamic-background .luminous-background-media-stage,
-    .luminous-background-effects,
-    .luminous-background-effects > span
-  ) {
-  animation-play-state: paused !important;
-}
-
 html.luminous-settings-open #luminous-dynamic-background {
   transition: none !important;
 }

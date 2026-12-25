@@ -30,7 +30,7 @@ Luminous transforms Spotify's default interface into a softly lit, translucent w
 - Four built-in presets: Balanced, Cinematic, Calm, and Performance.
 - Adjustable backdrop blur and brightness, glass opacity and blur, effect intensity, and reduced motion.
 - A focused settings dialog in Spotify's top bar with dedicated Presets, Appearance, Motion, and Advanced tabs.
-- Built-in diagnostics for copying a reproducible runtime report when troubleshooting.
+- Optional Spotify list, scroll, and hover optimizations in Advanced, alongside built-in diagnostics.
 - Graceful fallbacks when artwork, video capture, or Spotify UI elements are unavailable.
 - No runtime dependencies bundled with the theme.
 

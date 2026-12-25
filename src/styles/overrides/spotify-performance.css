@@ -1,0 +1,12 @@
+/* Keep hover colours, controls and playback indicators intact. Scope
+   transition removal to the list/card surfaces, never their children. */
+html.luminous-instant-hover
+  :is(#main-view, [data-testid='main-view'], #Desktop_LeftSidebar_Id)
+  :is(
+    [data-testid='tracklist-row'],
+    [data-encore-id='listRow'],
+    [data-encore-id='card']
+  ) {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
+}

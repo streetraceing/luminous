@@ -8,13 +8,15 @@ import { registerLuminousSettings } from './config/settings';
 
 import.meta.glob('./styles/**/*.css', { eager: true });
 
-destroyExistingRuntime();
+const replacing = destroyExistingRuntime();
 exposeGlobalAPI(destroyLuminousRuntime);
-markLuminousRuntimeActive();
 
 Luminous.Logger.printBanner();
 registerLuminousSettings();
-Luminous.Settings.init();
+if (typeof Spicetify !== 'undefined' && Spicetify.LocalStorage) {
+  Luminous.Settings.init();
+}
+markLuminousRuntimeActive(replacing);
 
 void Luminous.Song.init().catch((error) => {
   Luminous.Logger.error('Song', 'Initialization failed', error);

@@ -29,6 +29,17 @@ export const CINEMA_VIDEO_SKIP_SELECTOR = [
   '#luminous-dynamic-background',
 ].join(',');
 
+export const MEDIA_STRUCTURE_SELECTOR = [
+  NPV_ROOT_SELECTOR,
+  NPV_PLAYER_SELECTOR,
+  NPV_VIDEO_CONTAINER_SELECTOR,
+  CANVAS_SURFACE_SELECTOR,
+  LEGACY_CANVAS_SELECTOR,
+  '#Desktop_PanelContainer_Id',
+  '#lyrics-cinema',
+  'video',
+].join(',');
+
 // Use the panel for clipping when available; data-root/player fallbacks keep
 // promotion and restoration working without a Spicetify panel alias.
 export function findNpvVideoHost(video: HTMLVideoElement): HTMLElement | null {

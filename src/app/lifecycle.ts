@@ -1,10 +1,10 @@
 import { DomPulse } from '../ui/domPulse';
 import { MainViewPulse } from '../ui/mainViewPulse';
+import { startSplash } from './features/SplashFeature';
 import { unmountLuminousApp } from './runtime';
 
 const ROOT_CLASSES = [
   'luminous-runtime-active',
-  'luminous-bootstrap-pending',
   'hideDynamicBackground',
   'luminous-dynamic-palette',
   'luminous-palette-transitioning',
@@ -57,11 +57,14 @@ const ROOT_VARIABLES = [
 ] as const;
 
 let destroyed = false;
+let removeSplash: (() => void) | undefined;
 
 export function destroyLuminousRuntime(): void {
   if (destroyed) return;
   destroyed = true;
 
+  removeSplash?.();
+  removeSplash = undefined;
   unmountLuminousApp();
   Luminous.Background.destroy();
   Luminous.Palette.clear();
@@ -72,16 +75,18 @@ export function destroyLuminousRuntime(): void {
   DomPulse.destroy();
 
   const root = document.documentElement;
-  ROOT_CLASSES.forEach((className) => root.classList.remove(className));
+  root.classList.remove(...ROOT_CLASSES);
   ROOT_VARIABLES.forEach((variable) => root.style.removeProperty(variable));
 
   Luminous.Logger.info('Runtime', 'Destroyed');
 }
 
-export function markLuminousRuntimeActive(): void {
+export function markLuminousRuntimeActive(replacing: boolean): void {
   destroyed = false;
-  document.documentElement.classList.add(
-    'luminous-runtime-active',
-    'luminous-bootstrap-pending',
-  );
+  document.documentElement.classList.add('luminous-runtime-active');
+  if (!replacing) {
+    removeSplash = startSplash(() => {
+      removeSplash = undefined;
+    });
+  }
 }

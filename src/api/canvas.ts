@@ -12,24 +12,12 @@ import {
   LEGACY_CANVAS_SELECTOR,
   NPV_CANVAS_VIDEO_SELECTOR,
   NPV_ROOT_SELECTOR,
-  NPV_PLAYER_SELECTOR,
+  MEDIA_STRUCTURE_SELECTOR,
   NPV_PLAYER_VIDEO_SELECTOR,
-  NPV_VIDEO_CONTAINER_SELECTOR,
   NPV_VIDEO_SELECTOR,
 } from '../ui/mediaSelectors';
 
 export class Canvas {
-  private static readonly STRUCTURAL_SELECTOR = [
-    NPV_ROOT_SELECTOR,
-    NPV_PLAYER_SELECTOR,
-    NPV_VIDEO_CONTAINER_SELECTOR,
-    CANVAS_SURFACE_SELECTOR,
-    LEGACY_CANVAS_SELECTOR,
-    '#Desktop_PanelContainer_Id',
-    '#lyrics-cinema',
-    'video',
-  ].join(',');
-
   private static listeners = new Map<CanvasEvent, Set<CanvasListener>>();
   private static unsubscribeDomPulse: (() => void) | null = null;
   private static unsubscribeMainViewPulse: (() => void) | null = null;
@@ -98,7 +86,7 @@ export class Canvas {
     this.unsubscribeDomPulse = DomPulse.subscribe(() => this.scheduleCheck(), {
       immediate: false,
       filter: (records) =>
-        mutationAddsOrRemovesSelector(records, this.STRUCTURAL_SELECTOR),
+        mutationAddsOrRemovesSelector(records, MEDIA_STRUCTURE_SELECTOR),
     });
     // Some Spotify layouts mount NPV inside #main-view. DomPulse excludes
     // those records because the existing MainViewPulse owns that subtree.
@@ -107,7 +95,7 @@ export class Canvas {
       {
         immediate: false,
         filter: (records) =>
-          mutationAddsOrRemovesSelector(records, this.STRUCTURAL_SELECTOR),
+          mutationAddsOrRemovesSelector(records, MEDIA_STRUCTURE_SELECTOR),
       },
     );
     this.check();

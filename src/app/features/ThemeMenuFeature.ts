@@ -369,7 +369,7 @@ function SettingsSection({ section }: { section: ThemeTab }) {
     advanced: {
       title: 'Advanced',
       description:
-        'Inspect the current runtime and copy diagnostics for troubleshooting.',
+        'Tune Spotify performance and copy diagnostics for troubleshooting.',
     },
   };
   const heading = headings[section];
@@ -384,10 +384,25 @@ function SettingsSection({ section }: { section: ThemeTab }) {
       React.createElement('h2', null, heading.title),
       React.createElement('p', null, heading.description),
     ),
-    rows.map((setting) =>
-      React.createElement(SettingRow, { key: setting.key, setting }),
-    ),
+    section === 'advanced'
+      ? React.createElement(SpotifyOptions, { rows })
+      : rows.map(renderSetting),
     section === 'advanced' && React.createElement(RuntimeTools),
+  );
+}
+
+function renderSetting(setting: SettingUiDefinition) {
+  return getReact().createElement(SettingRow, { key: setting.key, setting });
+}
+
+function SpotifyOptions({ rows }: { rows: SettingUiDefinition[] }) {
+  const enabled = useToggleValue('spotifyOptimizations');
+  return getReact().createElement(
+    getReact().Fragment,
+    null,
+    rows
+      .filter(({ key }) => enabled || key === 'spotifyOptimizations')
+      .map(renderSetting),
   );
 }
 
@@ -403,24 +418,29 @@ function SettingRow({ setting }: { setting: SettingUiDefinition }) {
   return getReact().createElement(ChoiceSettingRow, { setting });
 }
 
-function ToggleSettingRow({ setting }: { setting: SettingUiDefinition }) {
-  const React = getReact();
+function useToggleValue(key: SettingUiDefinition['key']) {
   const effect = useEffect();
   const state = useState();
   const [checked, setChecked] = state(
-    () => Luminous.Settings.get<boolean>(setting.key) === true,
+    () => Luminous.Settings.get<boolean>(key) === true,
   );
 
   effect(
     () =>
       Luminous.Settings.subscribe<boolean>(
-        setting.key,
+        key,
         (value) => setChecked(value === true),
         { immediate: true },
       ),
-    [setting.key],
+    [key],
   );
 
+  return checked;
+}
+
+function ToggleSettingRow({ setting }: { setting: SettingUiDefinition }) {
+  const React = getReact();
+  const checked = useToggleValue(setting.key);
   return React.createElement(
     'label',
     { className: 'luminous-theme-menu__row luminous-theme-menu__toggle' },

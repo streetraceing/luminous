@@ -1,186 +1,71 @@
-html.luminous-bootstrap-pending body::before,
-html.luminous-bootstrap-pending body::after {
-  position: fixed;
-  z-index: 9999;
-  pointer-events: none;
-  content: '';
-  animation: luminous-bootstrap-splash-failsafe 1ms linear 3s forwards;
-}
-
-html.luminous-bootstrap-pending body::before {
-  inset: 0;
-  background: var(--spice-main, #121212);
-  background: color-mix(
-    in srgb,
-    var(--luminous-ui-base, var(--spice-main, #121212)) 96%,
-    #000
-  );
-}
-
-html.luminous-bootstrap-pending body::after {
-  top: 50%;
-  left: 50%;
-  width: 42px;
-  height: 42px;
-  margin: -21px 0 0 -21px;
-  border: 3px solid color-mix(in srgb, var(--spice-text, #fff) 18%, transparent);
-  border-top-color: var(--spice-button-active, #1ed760);
-  border-radius: 50%;
-  animation:
-    luminous-bootstrap-splash-loader 800ms linear infinite,
-    luminous-bootstrap-splash-failsafe 1ms linear 3s forwards;
-}
-
 .luminous-splash {
   position: fixed;
   inset: 0;
   z-index: 10000;
   display: grid;
-  color: var(--spice-text, #fff);
-  background: var(--spice-main, #121212);
-  background: color-mix(
-    in srgb,
-    var(--luminous-ui-base, var(--spice-main, #121212)) 96%,
-    #000
-  );
   place-items: center;
-  opacity: 1;
-  pointer-events: auto;
-  transition:
-    opacity 240ms ease,
-    visibility 240ms ease;
-  visibility: visible;
-}
-
-.luminous-splash--hidden {
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-
-.luminous-splash__panel {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  width: min(360px, calc(100vw - 48px));
-  padding: 18px;
-  column-gap: 14px;
-  background:
-    linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0)),
-    var(--luminous-ui-background, rgba(18, 18, 18, 0.9));
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 8px;
-  box-shadow:
-    0 28px 80px rgba(0, 0, 0, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(calc(var(--luminous-ui-blur, 16px) + 10px));
-}
-
-.luminous-splash__mark {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  color: #000;
-  background: var(--spice-button-active, #1ed760);
-  border-radius: 8px;
-  place-items: center;
-}
-
-.luminous-splash__luminous-icon {
-  display: block;
-  width: 24px;
-  height: 24px;
   pointer-events: none;
   user-select: none;
-  fill: currentColor;
+  color: var(--spice-text, #fff);
+  background:
+    radial-gradient(ellipse at center, #ffffff08, transparent 62%),
+    var(--spice-main, #121212);
+  opacity: 1;
+  transition: opacity var(--luminous-splash-fade) ease-out;
 }
 
-.luminous-splash__copy {
+.luminous-splash--leaving {
+  opacity: 0;
+}
+
+.luminous-splash > span {
   display: grid;
-  gap: 3px;
-  min-width: 0;
+  justify-items: center;
+  gap: 18px;
+  font:
+    700 22px/1.2 system-ui,
+    sans-serif;
+  letter-spacing: -0.035em;
 }
 
-.luminous-splash__copy span,
-.luminous-splash__copy small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* Static glow, animated only through composited opacity and scale. */
+.luminous-splash > span::before {
+  content: '';
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  color: var(--spice-button-active, #1ed760);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%230b1913' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='6'/%3E%3Cpath d='M16 2v3M16 27v3M2 16h3M27 16h3M6 6l2.2 2.2M23.8 23.8L26 26M6 26l2.2-2.2M23.8 8.2L26 6'/%3E%3C/svg%3E")
+      center / 32px no-repeat,
+    radial-gradient(circle at 30% 10%, #ffffff5c, transparent 72%),
+    currentColor;
+  box-shadow: 0 0 40px -6px currentColor;
+  animation: luminous-splash-pulse 1.6s ease-in-out infinite;
 }
 
-.luminous-splash__copy span {
-  font-size: 16px;
-  font-weight: 850;
-}
-
-.luminous-splash__copy small {
-  color: var(--spice-subtext, #b3b3b3);
-  font-size: 12px;
-  font-weight: 650;
-}
-
-.luminous-splash__loader {
-  grid-column: 1 / -1;
-  height: 3px;
-  margin-top: 16px;
-  overflow: hidden;
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
-}
-
-.luminous-splash__loader span {
-  display: block;
-  width: 42%;
-  height: 100%;
-  background: var(--spice-button-active, #1ed760);
-  border-radius: inherit;
-  animation: luminous-splash-loader 900ms ease-in-out infinite;
-}
-
-.luminous-splash__hint {
-  grid-column: 1 / -1;
-  margin-top: 14px;
-  padding: 10px 12px;
-  color: var(--spice-subtext, #b3b3b3);
-  background: rgba(255, 255, 255, 0.055);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-@keyframes luminous-bootstrap-splash-loader {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes luminous-bootstrap-splash-failsafe {
-  to {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-
-@keyframes luminous-splash-loader {
-  0% {
-    transform: translateX(-110%);
-  }
-
+@keyframes luminous-splash-pulse {
+  0%,
   100% {
-    transform: translateX(250%);
+    opacity: 0.8;
+    transform: scale(0.94);
   }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+}
+
+html.luminous-reduce-motion .luminous-splash,
+html.luminous-reduce-motion .luminous-splash > span::before {
+  animation: none;
+  transition: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.luminous-bootstrap-pending body::after,
-  .luminous-splash__loader span {
-    animation-duration: 1.8s;
+  .luminous-splash,
+  .luminous-splash > span::before {
+    animation: none;
+    transition: none;
   }
-}
-
-/* The hidden splash remains mounted for its fade-out, but its loader no
-   longer needs a perpetual animation after the welcome screen has closed. */
-.luminous-splash--hidden .luminous-splash__loader > span {
-  animation-play-state: paused;
 }

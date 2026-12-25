@@ -3,126 +3,90 @@ import {
   findMainViewRoot,
   MAIN_VIEW_SELECTOR,
   mutationAddsOrRemovesSelector,
+  nodeListTouchesSelector,
 } from './domPulse';
+import { MEDIA_STRUCTURE_SELECTOR } from './mediaSelectors';
+import { MutationPulse, PulseOptions } from './mutationPulse';
+import {
+  PLAYLIST_STRUCTURE_SELECTOR,
+  MAIN_VIEW_STATE_SELECTOR,
+} from './pageSelectors';
+import { optimizeSpotifyLists } from './spotifyOptimizations';
 
-type MainViewListener = () => void;
-type MainViewFilter = (records: readonly MutationRecord[]) => boolean;
+const TRACK_LIST =
+  '[data-testid="playlist-tracklist"],[data-testid="tracklist"]';
+const TRACK_ROW =
+  '[data-testid="tracklist-row"],[role="row"],[data-encore-id="listRow"]';
+const STRUCTURAL = [
+  MEDIA_STRUCTURE_SELECTOR,
+  PLAYLIST_STRUCTURE_SELECTOR,
+  MAIN_VIEW_STATE_SELECTOR,
+  MAIN_VIEW_SELECTOR,
+  '[data-testid="tracklist"]',
+].join(',');
 
-type MainViewSubscription = {
-  listener: MainViewListener;
-  filter?: MainViewFilter;
-};
+// Fall back to the bounded scheduler for large replacements. Avoid an
+// unbounded subtree scan in a microtask when an entire route is rebuilt.
+const ROW_SCAN_LIMIT = 512;
 
-type MainViewPulseStats = {
-  mutationBatches: number;
-  observedRecords: number;
-  frames: number;
-  dispatchedListeners: number;
-  saturatedFrames: number;
-  fullSyncFrames: number;
-};
+function onlyRows(nodes: NodeList): boolean {
+  for (const node of nodes) {
+    if (node instanceof Element && !node.matches(TRACK_ROW)) return false;
+  }
+  return true;
+}
 
-const MAX_PENDING_RECORDS = 64;
-const MIN_DISPATCH_INTERVAL_MS = 120;
-const SATURATED_DISPATCH_INTERVAL_MS = 220;
-const SATURATED_FULL_SYNC_INTERVAL_MS = 750;
+// Restrict the fast path to row recycling within known Spotify lists.
+// Header, route, NPV and cinema replacements still reach every subscriber.
+function rowFilter(onSkip: () => void) {
+  let previousTarget: Node | undefined;
+  let inList = false;
+  let inRow = false;
+  let remaining = ROW_SCAN_LIMIT;
 
-// Shared structural pulse for the #main-view subtree. One child-list
-// observer shared by all page synchronizers; bounded/filterable saturation
-// policy mirrors DomPulse. Ad-block insertions inside #main-view do not
-// fan out into every consumer.
+  return (record: MutationRecord) => {
+    remaining -= record.addedNodes.length + record.removedNodes.length;
+    if (remaining < 0) return false;
+    const target = record.target;
+    if (previousTarget !== target) {
+      previousTarget = target;
+      inList =
+        target instanceof Element &&
+        !!target.closest(TRACK_LIST) &&
+        !target.closest(
+          'section[data-test-uri^="spotify:artist:"],.before-scroll-node',
+        );
+      inRow =
+        inList && target instanceof Element && !!target.closest(TRACK_ROW);
+    }
+    if (
+      !inList ||
+      (!inRow &&
+        !(onlyRows(record.addedNodes) && onlyRows(record.removedNodes)))
+    )
+      return false;
+    if (
+      nodeListTouchesSelector(record.addedNodes, STRUCTURAL) ||
+      nodeListTouchesSelector(record.removedNodes, STRUCTURAL)
+    )
+      return false;
+
+    onSkip();
+    return true;
+  };
+}
+
 export class MainViewPulse {
-  private static subscriptions = new Set<MainViewSubscription>();
   private static root: HTMLElement | null = null;
   private static observer: MutationObserver | null = null;
-  private static unsubscribeDomPulse: (() => void) | null = null;
-  private static frameId: number | null = null;
-  private static timerId: number | null = null;
-  private static lastDispatchAt = 0;
-  private static lastFullSyncAt = 0;
-  private static pendingRecords: MutationRecord[] = [];
-  private static saturated = false;
-  private static forceDispatch = false;
-  private static stats: MainViewPulseStats = {
-    mutationBatches: 0,
-    observedRecords: 0,
-    frames: 0,
-    dispatchedListeners: 0,
-    saturatedFrames: 0,
-    fullSyncFrames: 0,
-  };
-
-  private static readonly handleVisibilityChange = () => {
-    if (document.hidden) {
-      this.observer?.disconnect();
-      this.pendingRecords = [];
-      this.saturated = false;
-      this.cancelScheduledDispatch();
-      return;
-    }
-
-    this.observeRoot();
-    this.lastDispatchAt = 0;
-    this.forceDispatch = true;
-    this.schedule();
-  };
-
-  static subscribe(
-    listener: MainViewListener,
-    options: { immediate?: boolean; filter?: MainViewFilter } = {},
-  ): () => void {
-    const subscription: MainViewSubscription = {
-      listener,
-      filter: options.filter,
-    };
-
-    this.subscriptions.add(subscription);
-    this.ensureStarted();
-
-    if (options.immediate !== false) this.callListener(listener);
-
-    return () => {
-      this.subscriptions.delete(subscription);
-      if (this.subscriptions.size === 0) this.stop();
-    };
-  }
-
-  static getRoot(): HTMLElement | null {
-    return this.root?.isConnected ? this.root : null;
-  }
-
-  static getStats(): Readonly<MainViewPulseStats> {
-    return { ...this.stats };
-  }
-
-  static destroy(): void {
-    this.subscriptions.clear();
-    this.stop();
-    this.stats = {
-      mutationBatches: 0,
-      observedRecords: 0,
-      frames: 0,
-      dispatchedListeners: 0,
-      saturatedFrames: 0,
-      fullSyncFrames: 0,
-    };
-  }
-
-  private static ensureStarted(): void {
-    if (!this.unsubscribeDomPulse) {
-      document.addEventListener(
-        'visibilitychange',
-        this.handleVisibilityChange,
-      );
+  private static unsubscribeDomPulse?: () => void;
+  private static ignoredRowRecords = 0;
+  private static pulse = new MutationPulse(
+    () => {
+      document.addEventListener('visibilitychange', this.onVisibility);
       this.unsubscribeDomPulse = DomPulse.subscribe(
         () => {
-          const previousRoot = this.root;
-          this.attachRoot();
-          // A saturated global pulse is not a main-view replacement. Its
-          // own observer already catches up with mutations inside the page.
-          if (this.root === previousRoot) return;
-          this.forceDispatch = true;
-          this.schedule();
+          if (this.attachRoot()) this.pulse.refresh();
         },
         {
           immediate: false,
@@ -130,153 +94,68 @@ export class MainViewPulse {
             mutationAddsOrRemovesSelector(records, MAIN_VIEW_SELECTOR),
         },
       );
-    }
+      this.attachRoot();
+    },
+    () => {
+      this.observer?.disconnect();
+      this.observer = null;
+      this.root = null;
+      this.unsubscribeDomPulse?.();
+      this.unsubscribeDomPulse = undefined;
+      document.removeEventListener('visibilitychange', this.onVisibility);
+    },
+  );
 
-    this.attachRoot();
-  }
+  private static readonly onVisibility = () => {
+    this.observer?.disconnect();
+    this.pulse.reset();
+    if (document.hidden) return;
+    if (!this.attachRoot()) this.observe();
+    this.pulse.refresh();
+  };
 
-  private static attachRoot(): void {
-    const nextRoot =
-      this.root?.isConnected && this.root.matches(MAIN_VIEW_SELECTOR)
-        ? this.root
-        : findMainViewRoot();
-    if (nextRoot === this.root && this.root?.isConnected) return;
+  private static attachRoot(): boolean {
+    if (this.root?.isConnected && this.root.matches(MAIN_VIEW_SELECTOR))
+      return false;
+    const next = findMainViewRoot();
+    if (next === this.root) return false;
 
     this.observer?.disconnect();
-    this.observer = null;
-    this.pendingRecords = [];
-    this.saturated = false;
-    this.root = nextRoot;
-
-    if (!this.root) return;
-
-    this.observer = new MutationObserver((records) => {
-      this.stats.mutationBatches++;
-      this.stats.observedRecords += records.length;
-
-      if (document.hidden) {
-        this.pendingRecords = [];
-        this.saturated = true;
-        return;
-      }
-
-      for (const record of records) {
-        if (this.saturated) continue;
-
-        if (this.pendingRecords.length >= MAX_PENDING_RECORDS) {
-          this.saturated = true;
-          continue;
-        }
-
-        this.pendingRecords.push(record);
-      }
-
-      this.schedule();
-    });
-    this.observeRoot();
+    this.pulse.reset();
+    this.root = next;
+    this.observe();
+    return true;
   }
 
-  private static observeRoot(): void {
-    if (!this.observer || !this.root || document.hidden) return;
-    this.observer.observe(this.root, {
-      childList: true,
-      subtree: true,
+  private static observe() {
+    if (!this.root || document.hidden) return;
+    this.observer ??= new MutationObserver((records) => {
+      const filter =
+        optimizeSpotifyLists() && records.length <= ROW_SCAN_LIMIT
+          ? rowFilter(() => this.ignoredRowRecords++)
+          : undefined;
+      this.pulse.enqueue(records, filter);
     });
+    this.observer.observe(this.root, { childList: true, subtree: true });
   }
 
-  private static schedule(): void {
-    if (
-      document.hidden ||
-      this.subscriptions.size === 0 ||
-      this.frameId !== null ||
-      this.timerId !== null
-    ) {
-      return;
-    }
+  static subscribe(listener: () => void, options?: PulseOptions) {
+    return this.pulse.subscribe(listener, options);
+  }
 
-    const minInterval = this.saturated
-      ? SATURATED_DISPATCH_INTERVAL_MS
-      : MIN_DISPATCH_INTERVAL_MS;
-    const elapsed = performance.now() - this.lastDispatchAt;
-    const delay = Math.max(0, minInterval - elapsed);
+  static getRoot(): HTMLElement | null {
+    return this.root?.isConnected ? this.root : null;
+  }
 
-    const queueFrame = () => {
-      this.timerId = null;
-      this.frameId = requestAnimationFrame(() => {
-        this.frameId = null;
-        const now = performance.now();
-        this.lastDispatchAt = now;
-        this.attachRoot();
-
-        const records = this.pendingRecords;
-        const saturated = this.saturated;
-        const fullSync =
-          this.forceDispatch ||
-          (saturated &&
-            now - this.lastFullSyncAt >= SATURATED_FULL_SYNC_INTERVAL_MS);
-
-        this.pendingRecords = [];
-        this.saturated = false;
-        this.forceDispatch = false;
-        this.stats.frames++;
-        if (saturated) this.stats.saturatedFrames++;
-        if (fullSync) {
-          this.stats.fullSyncFrames++;
-          this.lastFullSyncAt = now;
-        }
-
-        this.subscriptions.forEach(({ listener, filter }) => {
-          if (!fullSync && filter && !filter(records)) return;
-          this.stats.dispatchedListeners++;
-          this.callListener(listener);
-        });
-      });
+  static getStats() {
+    return {
+      ...this.pulse.getStats(),
+      ignoredRowRecords: this.ignoredRowRecords,
     };
-
-    if (delay <= 0) {
-      queueFrame();
-    } else {
-      this.timerId = window.setTimeout(queueFrame, delay);
-    }
   }
 
-  private static stop(): void {
-    this.observer?.disconnect();
-    this.observer = null;
-    this.root = null;
-    this.pendingRecords = [];
-    this.saturated = false;
-    this.forceDispatch = false;
-
-    this.unsubscribeDomPulse?.();
-    this.unsubscribeDomPulse = null;
-    document.removeEventListener(
-      'visibilitychange',
-      this.handleVisibilityChange,
-    );
-
-    this.cancelScheduledDispatch();
-    this.lastDispatchAt = 0;
-    this.lastFullSyncAt = 0;
-  }
-
-  private static cancelScheduledDispatch(): void {
-    if (this.frameId !== null) {
-      cancelAnimationFrame(this.frameId);
-      this.frameId = null;
-    }
-
-    if (this.timerId !== null) {
-      window.clearTimeout(this.timerId);
-      this.timerId = null;
-    }
-  }
-
-  private static callListener(listener: MainViewListener): void {
-    try {
-      listener();
-    } catch (error) {
-      Luminous.Logger.error('UI', 'Main-view pulse listener failed', error);
-    }
+  static destroy() {
+    this.pulse.destroy();
+    this.ignoredRowRecords = 0;
   }
 }

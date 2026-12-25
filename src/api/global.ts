@@ -11,16 +11,18 @@ type ExistingLuminousRuntime = {
   destroy?: () => void;
 };
 
-export function destroyExistingRuntime(): void {
+export function destroyExistingRuntime(): boolean {
   const existing = (window as Window & { Luminous?: ExistingLuminousRuntime })
     .Luminous;
 
-  if (typeof existing?.destroy !== 'function') return;
+  if (typeof existing?.destroy !== 'function') return false;
 
   try {
     existing.destroy();
+    return true;
   } catch (error) {
     console.warn('[Luminous] Failed to clean previous runtime', error);
+    return false;
   }
 }
 
