@@ -1,167 +1,67 @@
-html.luminous-bootstrap-pending body:before,
-html.luminous-bootstrap-pending body:after {
-  z-index: 9999;
-  pointer-events: none;
-  content: '';
-  animation: 1ms linear 3s forwards luminous-bootstrap-splash-failsafe;
-  position: fixed;
-}
-html.luminous-bootstrap-pending body:before {
-  background: var(--spice-main, #121212);
-  background: color-mix(
-    in srgb,
-    var(--luminous-ui-base, var(--spice-main, #121212)) 96%,
-    #000
-  );
-  inset: 0;
-}
-html.luminous-bootstrap-pending body:after {
-  border: 3px solid color-mix(in srgb, var(--spice-text, #fff) 18%, transparent);
-  border-top-color: var(--spice-button-active, #1ed760);
-  border-radius: 50%;
-  width: 42px;
-  height: 42px;
-  margin: -21px 0 0 -21px;
-  animation:
-    0.8s linear infinite luminous-bootstrap-splash-loader,
-    1ms linear 3s forwards luminous-bootstrap-splash-failsafe;
-  top: 50%;
-  left: 50%;
-}
 .luminous-splash {
   z-index: 10000;
-  color: var(--spice-text, #fff);
-  background: var(--spice-main, #121212);
-  background: color-mix(
-    in srgb,
-    var(--luminous-ui-base, var(--spice-main, #121212)) 96%,
-    #000
-  );
-  opacity: 1;
-  pointer-events: auto;
-  visibility: visible;
-  place-items: center;
-  transition:
-    opacity 0.24s,
-    visibility 0.24s;
-  display: grid;
-  position: fixed;
-  inset: 0;
-}
-.luminous-splash--hidden {
-  opacity: 0;
-  pointer-events: none;
-  visibility: hidden;
-}
-.luminous-splash__panel {
-  background:
-    linear-gradient(#ffffff14, #fff0), var(--luminous-ui-background, #121212e6);
-  width: min(360px, 100vw - 48px);
-  -webkit-backdrop-filter: blur(calc(var(--luminous-ui-blur, 16px) + 10px));
-  backdrop-filter: blur(calc(var(--luminous-ui-blur, 16px) + 10px));
-  border: 1px solid #ffffff24;
-  border-radius: 8px;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  column-gap: 14px;
-  padding: 18px;
-  display: grid;
-  box-shadow:
-    0 28px 80px #0000006b,
-    inset 0 1px #ffffff14;
-}
-.luminous-splash__mark {
-  color: #000;
-  background: var(--spice-button-active, #1ed760);
-  border-radius: 8px;
-  place-items: center;
-  width: 44px;
-  height: 44px;
-  display: grid;
-}
-.luminous-splash__luminous-icon {
   pointer-events: none;
   -webkit-user-select: none;
   user-select: none;
-  fill: currentColor;
-  width: 24px;
-  height: 24px;
-  display: block;
+  color: var(--spice-text, #fff);
+  background:
+    radial-gradient(ellipse at center, #ffffff08, transparent 62%),
+    var(--spice-main, #121212);
+  opacity: 1;
+  transition: opacity var(--luminous-splash-fade) ease-out;
+  place-items: center;
+  display: grid;
+  position: fixed;
+  inset: 0;
 }
-.luminous-splash__copy {
-  gap: 3px;
-  min-width: 0;
+.luminous-splash--leaving {
+  opacity: 0;
+}
+.luminous-splash > span {
+  letter-spacing: -0.035em;
+  justify-items: center;
+  gap: 18px;
+  font:
+    700 22px/1.2 system-ui,
+    sans-serif;
   display: grid;
 }
-.luminous-splash__copy span,
-.luminous-splash__copy small {
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
+.luminous-splash > span:before {
+  content: '';
+  width: 54px;
+  height: 54px;
+  color: var(--spice-button-active, #1ed760);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32' fill='none' stroke='%230b1913' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='16' cy='16' r='6'/%3E%3Cpath d='M16 2v3M16 27v3M2 16h3M27 16h3M6 6l2.2 2.2M23.8 23.8L26 26M6 26l2.2-2.2M23.8 8.2L26 6'/%3E%3C/svg%3E")
+      50%/32px no-repeat,
+    radial-gradient(circle at 30% 10%, #ffffff5c, #0000 72%),
+    currentColor;
+  border-radius: 16px;
+  animation: 1.6s ease-in-out infinite luminous-splash-pulse;
+  box-shadow: 0 0 40px -6px;
 }
-.luminous-splash__copy span {
-  font-size: 16px;
-  font-weight: 850;
-}
-.luminous-splash__copy small {
-  color: var(--spice-subtext, #b3b3b3);
-  font-size: 12px;
-  font-weight: 650;
-}
-.luminous-splash__loader {
-  background: #ffffff1a;
-  border-radius: 999px;
-  grid-column: 1/-1;
-  height: 3px;
-  margin-top: 16px;
-  overflow: hidden;
-}
-.luminous-splash__loader span {
-  background: var(--spice-button-active, #1ed760);
-  border-radius: inherit;
-  width: 42%;
-  height: 100%;
-  animation: 0.9s ease-in-out infinite luminous-splash-loader;
-  display: block;
-}
-.luminous-splash__hint {
-  color: var(--spice-subtext, #b3b3b3);
-  background: #ffffff0e;
-  border: 1px solid #ffffff14;
-  border-radius: 8px;
-  grid-column: 1/-1;
-  margin-top: 14px;
-  padding: 10px 12px;
-  font-size: 12px;
-  line-height: 1.4;
-}
-@keyframes luminous-bootstrap-splash-loader {
+@keyframes luminous-splash-pulse {
+  0%,
   to {
-    transform: rotate(360deg);
+    opacity: 0.8;
+    transform: scale(0.94);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.05);
   }
 }
-@keyframes luminous-bootstrap-splash-failsafe {
-  to {
-    opacity: 0;
-    visibility: hidden;
-  }
-}
-@keyframes luminous-splash-loader {
-  0% {
-    transform: translate(-110%);
-  }
-  to {
-    transform: translate(250%);
-  }
+html.luminous-reduce-motion .luminous-splash,
+html.luminous-reduce-motion .luminous-splash > span:before {
+  transition: none;
+  animation: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  html.luminous-bootstrap-pending body:after,
-  .luminous-splash__loader span {
-    animation-duration: 1.8s;
+  .luminous-splash,
+  .luminous-splash > span:before {
+    transition: none;
+    animation: none;
   }
-}
-.luminous-splash--hidden .luminous-splash__loader > span {
-  animation-play-state: paused;
 }
 .luminous-theme-modal-backdrop {
   z-index: 100000;
@@ -651,14 +551,6 @@ html.luminous-reduce-motion
 html.luminous-reduce-motion
   :is(.luminous-theme-menu__preset-card, .luminous-theme-menu__tool-button) {
   transition: none;
-}
-html.luminous-settings-open
-  :is(
-    #luminous-dynamic-background .luminous-background-media-stage,
-    .luminous-background-effects,
-    .luminous-background-effects > span
-  ) {
-  animation-play-state: paused !important;
 }
 html.luminous-settings-open #luminous-dynamic-background {
   transition: none !important;
@@ -1197,7 +1089,11 @@ html:not(.luminous-reduce-motion).luminous-motion-float
   animation: luminous-background-float var(--luminous-motion-duration)
     ease-in-out infinite;
 }
-html.luminous-visibility-hold
+html:is(
+    .luminous-visibility-hold,
+    .luminous-scroll-hold,
+    .luminous-settings-open
+  )
   :is(
     #luminous-dynamic-background .luminous-background-media-stage,
     .luminous-background-effects,
@@ -1827,6 +1723,9 @@ div[data-testid='NPV_Panel_OpenDiv']
 .Root__right-sidebar-fauxMainViewEnd > div {
   background: 0 0;
 }
+.Root__right-sidebar-peek {
+  overflow: hidden;
+}
 .Root__top-container {
   background: var(--luminous-background);
 }
@@ -1838,6 +1737,16 @@ div[data-testid='NPV_Panel_OpenDiv']
 }
 .ReactModalPortal > div {
   z-index: 10000;
+}
+html.luminous-instant-hover
+  :is(#main-view, [data-testid='main-view'], #Desktop_LeftSidebar_Id)
+  :is(
+    [data-testid='tracklist-row'],
+    [data-encore-id='listRow'],
+    [data-encore-id='card']
+  ) {
+  transition-duration: 0s !important;
+  transition-delay: 0s !important;
 }
 .Root__globalNav {
   background: var(--luminous-background);

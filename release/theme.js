@@ -24,15 +24,25 @@ var e = `[data-npv-root]`,
     n,
     `.main-nowPlayingBar-container`,
     `#luminous-dynamic-background`,
+  ].join(`,`),
+  l = [
+    e,
+    i,
+    a,
+    t,
+    n,
+    `#Desktop_PanelContainer_Id`,
+    `#lyrics-cinema`,
+    `video`,
   ].join(`,`);
-function l(e) {
+function u(e) {
   return (
     e.closest(`#Desktop_PanelContainer_Id`) ??
     e.closest(`[data-npv-root]`) ??
     e.closest(`[data-testid="video-player-npv"]`)
   );
 }
-var u = class {
+var d = class {
     static TRANSITION_MS = 250;
     static MAX_PRELOADED_IMAGES = 4;
     static MAX_PRELOADED_PIXELS = 8 * 1024 * 1024;
@@ -512,7 +522,7 @@ var u = class {
         this.directVideoSource !== e &&
         this.deactivateDirectVideo(!0),
         this.cancelDirectVideoCleanup(e));
-      let r = l(e) ?? this.directVideoHosts.get(e) ?? null;
+      let r = u(e) ?? this.directVideoHosts.get(e) ?? null;
       if (!r)
         return (
           Luminous.Logger.warn(
@@ -995,408 +1005,425 @@ var u = class {
         e.load());
     }
   },
-  d = 64,
-  f = 120,
-  p = 220,
-  m = 750,
-  h = `#main-view,[data-testid="main-view"]`;
+  f = 64,
+  p = 120,
+  m = 220,
+  h = 750;
 function g() {
-  return (
-    document.getElementById(`main-view`) ??
-    document.querySelector(`[data-testid="main-view"]`)
-  );
-}
-var _ = class {
-  static subscriptions = new Set();
-  static observer = null;
-  static frameId = null;
-  static timerId = null;
-  static lastDispatchAt = 0;
-  static lastFullSyncAt = 0;
-  static pendingRecords = [];
-  static saturated = !1;
-  static forceDispatch = !1;
-  static cachedMainView = null;
-  static stats = {
+  return {
     mutationBatches: 0,
     observedRecords: 0,
-    ignoredMainViewRecords: 0,
     frames: 0,
     dispatchedListeners: 0,
     saturatedFrames: 0,
     fullSyncFrames: 0,
   };
-  static handleVisibilityChange = () => {
-    if (document.hidden) {
-      (this.observer?.disconnect(),
-        (this.pendingRecords = []),
-        (this.saturated = !1),
-        this.cancelScheduledDispatch());
-      return;
+}
+var _ = class {
+    start;
+    stop;
+    subscriptions = new Set();
+    records = [];
+    saturated = !1;
+    force = !1;
+    frame;
+    timer;
+    catchUp;
+    lastDispatch = 0;
+    lastFullSync = -1 / 0;
+    stats = g();
+    constructor(e, t) {
+      ((this.start = e), (this.stop = t));
     }
-    (this.observeDocument(),
-      (this.lastDispatchAt = 0),
-      (this.forceDispatch = !0),
-      this.schedule());
-  };
-  static subscribe(e, t = {}) {
-    let n = { listener: e, filter: t.filter };
-    return (
-      this.subscriptions.add(n),
-      this.ensureObserver(),
-      t.immediate !== !1 && this.callListener(e),
-      () => {
-        (this.subscriptions.delete(n),
-          this.subscriptions.size === 0 && this.stopObserver());
-      }
-    );
-  }
-  static getStats() {
-    return { ...this.stats };
-  }
-  static destroy() {
-    (this.subscriptions.clear(),
-      this.stopObserver(),
-      (this.stats = {
-        mutationBatches: 0,
-        observedRecords: 0,
-        ignoredMainViewRecords: 0,
-        frames: 0,
-        dispatchedListeners: 0,
-        saturatedFrames: 0,
-        fullSyncFrames: 0,
-      }));
-  }
-  static schedule() {
-    if (
-      document.hidden ||
-      this.frameId !== null ||
-      this.timerId !== null ||
-      this.subscriptions.size === 0
-    )
-      return;
-    let e = this.saturated ? p : f,
-      t = performance.now() - this.lastDispatchAt,
-      n = Math.max(0, e - t),
-      r = () => {
-        ((this.timerId = null),
-          (this.frameId = requestAnimationFrame(() => {
-            this.frameId = null;
-            let e = performance.now();
-            this.lastDispatchAt = e;
-            let t = this.pendingRecords,
-              n = this.saturated,
-              r = this.forceDispatch || (n && e - this.lastFullSyncAt >= m);
-            ((this.pendingRecords = []),
-              (this.saturated = !1),
-              (this.forceDispatch = !1),
-              this.stats.frames++,
-              n && this.stats.saturatedFrames++,
-              r && (this.stats.fullSyncFrames++, (this.lastFullSyncAt = e)),
-              this.subscriptions.forEach(({ listener: e, filter: n }) => {
-                (!r && n && !n(t)) ||
-                  (this.stats.dispatchedListeners++, this.callListener(e));
-              }));
-          })));
-      };
-    n <= 0 ? r() : (this.timerId = window.setTimeout(r, n));
-  }
-  static ensureObserver() {
-    this.observer ||
-      (document.addEventListener(
-        `visibilitychange`,
-        this.handleVisibilityChange,
-      ),
-      (this.observer = new MutationObserver((e) => {
-        if (
-          (this.stats.mutationBatches++,
-          (this.stats.observedRecords += e.length),
-          document.hidden)
-        ) {
-          ((this.pendingRecords = []), (this.saturated = !0));
-          return;
+    subscribe(e, t = {}) {
+      let n = { listener: e, filter: t.filter };
+      return (
+        this.subscriptions.add(n),
+        this.subscriptions.size === 1 && this.start(),
+        t.immediate !== !1 && this.call(e),
+        () => {
+          !this.subscriptions.delete(n) ||
+            this.subscriptions.size ||
+            (this.stop(), this.reset());
         }
-        let t =
-          this.cachedMainView?.isConnected &&
-          this.cachedMainView.matches(`#main-view,[data-testid="main-view"]`)
-            ? this.cachedMainView
-            : null;
-        t || ((t = g()), (this.cachedMainView = t));
-        let n = 0;
-        for (let r of e) {
-          if (t?.contains(r.target)) {
-            this.stats.ignoredMainViewRecords++;
-            continue;
-          }
-          if ((n++, !this.saturated)) {
-            if (this.pendingRecords.length >= d) {
+      );
+    }
+    getStats() {
+      return { ...this.stats };
+    }
+    enqueue(e, t) {
+      if (
+        (this.stats.mutationBatches++,
+        (this.stats.observedRecords += e.length),
+        !(document.hidden || this.saturated || this.force))
+      ) {
+        for (let n of e)
+          if (!t?.(n)) {
+            if (this.records.length === f) {
               this.saturated = !0;
-              continue;
+              break;
             }
-            this.pendingRecords.push(r);
+            this.records.push(n);
           }
-        }
-        n > 0 && this.schedule();
-      })),
-      this.observeDocument());
-  }
-  static observeDocument() {
-    !this.observer ||
-      document.hidden ||
-      this.observer.observe(document.documentElement, {
+        this.records.length && this.schedule();
+      }
+    }
+    refresh() {
+      ((this.force = !0), this.schedule());
+    }
+    reset() {
+      (this.frame !== void 0 && cancelAnimationFrame(this.frame),
+        window.clearTimeout(this.timer),
+        window.clearTimeout(this.catchUp),
+        (this.frame = this.timer = this.catchUp = void 0),
+        (this.records = []),
+        (this.saturated = this.force = !1),
+        (this.lastDispatch = 0),
+        (this.lastFullSync = -1 / 0));
+    }
+    destroy() {
+      (this.subscriptions.clear(),
+        this.stop(),
+        this.reset(),
+        (this.stats = g()));
+    }
+    schedule() {
+      if (
+        document.hidden ||
+        !this.subscriptions.size ||
+        this.frame !== void 0 ||
+        this.timer !== void 0
+      )
+        return;
+      let e = this.saturated ? m : p,
+        t = this.lastDispatch + e - performance.now(),
+        n = () => {
+          ((this.timer = void 0),
+            (this.frame = requestAnimationFrame(() => this.dispatch())));
+        };
+      t > 0 ? (this.timer = window.setTimeout(n, t)) : n();
+    }
+    dispatch() {
+      if (((this.frame = void 0), document.hidden)) return;
+      let e = performance.now();
+      this.lastDispatch = e;
+      let t = this.lastFullSync + h - e,
+        n = this.force || (this.saturated && t <= 0),
+        r = this.records;
+      (this.stats.frames++,
+        this.saturated && this.stats.saturatedFrames++,
+        n
+          ? (this.stats.fullSyncFrames++,
+            (this.lastFullSync = e),
+            window.clearTimeout(this.catchUp),
+            (this.catchUp = void 0))
+          : this.saturated &&
+            this.catchUp === void 0 &&
+            (this.catchUp = window.setTimeout(() => {
+              ((this.catchUp = void 0), this.refresh());
+            }, t)),
+        (this.records = []),
+        (this.saturated = this.force = !1),
+        this.subscriptions.forEach(({ listener: e, filter: t }) => {
+          (!n && t && !t(r)) ||
+            (this.stats.dispatchedListeners++, this.call(e));
+        }));
+    }
+    call(e) {
+      try {
+        e();
+      } catch (e) {
+        Luminous.Logger.error(`UI`, `DOM pulse listener failed`, e);
+      }
+    }
+  },
+  v = `#main-view,[data-testid="main-view"]`;
+function y() {
+  return (
+    document.getElementById(`main-view`) ??
+    document.querySelector(`[data-testid="main-view"]`)
+  );
+}
+var b = class {
+  static observer = null;
+  static cachedMainView = null;
+  static ignoredMainViewRecords = 0;
+  static pulse = new _(
+    () => {
+      (document.addEventListener(`visibilitychange`, this.onVisibility),
+        (this.observer = new MutationObserver((e) => {
+          ((!this.cachedMainView?.isConnected ||
+            !this.cachedMainView.matches(
+              `#main-view,[data-testid="main-view"]`,
+            )) &&
+            (this.cachedMainView = y()),
+            this.pulse.enqueue(e, this.ignoreMainView));
+        })),
+        this.observe());
+    },
+    () => {
+      (this.observer?.disconnect(),
+        (this.observer = null),
+        (this.cachedMainView = null),
+        document.removeEventListener(`visibilitychange`, this.onVisibility));
+    },
+  );
+  static ignoreMainView = (e) =>
+    this.cachedMainView?.contains(e.target)
+      ? (this.ignoredMainViewRecords++, !0)
+      : !1;
+  static onVisibility = () => {
+    (this.observer?.disconnect(),
+      this.pulse.reset(),
+      !document.hidden && (this.observe(), this.pulse.refresh()));
+  };
+  static observe() {
+    document.hidden ||
+      this.observer?.observe(document.documentElement, {
         childList: !0,
         subtree: !0,
       });
   }
-  static stopObserver() {
-    (this.observer?.disconnect(),
-      (this.observer = null),
-      document.removeEventListener(
-        `visibilitychange`,
-        this.handleVisibilityChange,
-      ),
-      (this.pendingRecords = []),
-      (this.saturated = !1),
-      (this.forceDispatch = !1),
-      (this.cachedMainView = null),
-      this.cancelScheduledDispatch(),
-      (this.lastDispatchAt = 0),
-      (this.lastFullSyncAt = 0));
+  static subscribe(e, t) {
+    return this.pulse.subscribe(e, t);
   }
-  static cancelScheduledDispatch() {
-    (this.frameId !== null &&
-      (cancelAnimationFrame(this.frameId), (this.frameId = null)),
-      this.timerId !== null &&
-        (window.clearTimeout(this.timerId), (this.timerId = null)));
+  static getStats() {
+    return {
+      ...this.pulse.getStats(),
+      ignoredMainViewRecords: this.ignoredMainViewRecords,
+    };
   }
-  static callListener(e) {
-    try {
-      e();
-    } catch (e) {
-      Luminous.Logger.error(`UI`, `DOM pulse listener failed`, e);
-    }
+  static destroy() {
+    (this.pulse.destroy(), (this.ignoredMainViewRecords = 0));
   }
 };
-function v(e, t) {
+function x(e, t) {
   for (let n of e) {
     let e = n.target;
     if (
       (e instanceof Element && e.closest(t)) ||
-      b(n.addedNodes, t) ||
-      b(n.removedNodes, t)
+      C(n.addedNodes, t) ||
+      C(n.removedNodes, t)
     )
       return !0;
   }
   return !1;
 }
-function y(e, t) {
-  for (let n of e) if (b(n.addedNodes, t) || b(n.removedNodes, t)) return !0;
+function S(e, t) {
+  for (let n of e) if (C(n.addedNodes, t) || C(n.removedNodes, t)) return !0;
   return !1;
 }
-function b(e, t) {
+function C(e, t) {
   for (let n of e)
     if (n instanceof Element && (n.matches(t) || n.querySelector(t))) return !0;
   return !1;
 }
-var x = 64,
-  S = 120,
-  C = 220,
-  w = 750,
-  T = class {
-    static subscriptions = new Set();
+var w = [
+    `.main-view-container`,
+    `.before-scroll-node`,
+    `[data-testid="playlist-page"]`,
+    `[data-testid="playlist-tracklist"]`,
+    `[data-testid="entity-header"]`,
+  ].join(`,`),
+  T = [
+    `[data-testid="playlist-page"]`,
+    `[data-testid="playlist-tracklist"]`,
+    `.marketplace-content`,
+    `#searchPage`,
+    `section[data-testid="episode"]`,
+    `section[data-test-uri^="spotify:artist:"]`,
+    `section[data-testid="home-page"]`,
+    `div[data-testid="test-ref-div"]`,
+    `[data-testid="entity-header"]`,
+  ].join(`,`),
+  E = 160,
+  D = [
+    `#main-view`,
+    `[data-testid="main-view"]`,
+    `.main-view-container`,
+    `#Desktop_LeftSidebar_Id`,
+    `#Desktop_PanelContainer_Id`,
+    `[data-npv-root]`,
+  ].join(`,`);
+function ee() {
+  return (
+    Luminous.Settings.get(`spotifyOptimizations`) &&
+    Luminous.Settings.get(`spotifyListOptimization`)
+  );
+}
+function te() {
+  let e = document.documentElement,
+    t = window.matchMedia(`(prefers-reduced-motion: reduce)`),
+    n = !1,
+    r;
+  function i() {
+    (window.clearTimeout(r),
+      (r = void 0),
+      e.classList.remove(`luminous-scroll-hold`));
+  }
+  function a(t) {
+    !(t.target instanceof Element) ||
+      !t.target.closest(D) ||
+      (r === void 0
+        ? e.classList.add(`luminous-scroll-hold`)
+        : window.clearTimeout(r),
+      (r = window.setTimeout(i, E)));
+  }
+  function o() {
+    (document.removeEventListener(`scroll`, a, !0),
+      document.removeEventListener(`visibilitychange`, i),
+      (n = !1),
+      i());
+  }
+  function s() {
+    let r = Luminous.Settings.get(`spotifyOptimizations`);
+    e.classList.toggle(
+      `luminous-instant-hover`,
+      r && Luminous.Settings.get(`spotifyInstantHover`),
+    );
+    let s =
+      r &&
+      Luminous.Settings.get(`spotifyScrollPause`) &&
+      Luminous.Settings.get(`dynamicBackground`) &&
+      Luminous.Settings.get(`backgroundMotion`) !== `still` &&
+      !Luminous.Settings.get(`reduceMotion`) &&
+      !t.matches;
+    if (n !== s) {
+      if (!s) return o();
+      (document.addEventListener(`scroll`, a, { capture: !0, passive: !0 }),
+        document.addEventListener(`visibilitychange`, i),
+        (n = !0));
+    }
+  }
+  let c = [
+    `spotifyOptimizations`,
+    `spotifyInstantHover`,
+    `spotifyScrollPause`,
+    `dynamicBackground`,
+    `backgroundMotion`,
+    `reduceMotion`,
+  ].map((e) => Luminous.Settings.subscribe(e, s));
+  return (
+    t.addEventListener(`change`, s),
+    s(),
+    () => {
+      (t.removeEventListener(`change`, s),
+        c.forEach((e) => e()),
+        o(),
+        e.classList.remove(`luminous-instant-hover`));
+    }
+  );
+}
+var ne = `[data-testid="playlist-tracklist"],[data-testid="tracklist"]`,
+  re = `[data-testid="tracklist-row"],[role="row"],[data-encore-id="listRow"]`,
+  ie = [l, w, T, v, `[data-testid="tracklist"]`].join(`,`),
+  ae = 512;
+function oe(e) {
+  for (let t of e) if (t instanceof Element && !t.matches(re)) return !1;
+  return !0;
+}
+function se(e) {
+  let t,
+    n = !1,
+    r = !1,
+    i = ae;
+  return (a) => {
+    if (((i -= a.addedNodes.length + a.removedNodes.length), i < 0)) return !1;
+    let o = a.target;
+    return (
+      t !== o &&
+        ((t = o),
+        (n =
+          o instanceof Element &&
+          !!o.closest(ne) &&
+          !o.closest(
+            `section[data-test-uri^="spotify:artist:"],.before-scroll-node`,
+          )),
+        (r = n && o instanceof Element && !!o.closest(re))),
+      !n ||
+      (!r && !(oe(a.addedNodes) && oe(a.removedNodes))) ||
+      C(a.addedNodes, ie) ||
+      C(a.removedNodes, ie)
+        ? !1
+        : (e(), !0)
+    );
+  };
+}
+var O = class {
     static root = null;
     static observer = null;
-    static unsubscribeDomPulse = null;
-    static frameId = null;
-    static timerId = null;
-    static lastDispatchAt = 0;
-    static lastFullSyncAt = 0;
-    static pendingRecords = [];
-    static saturated = !1;
-    static forceDispatch = !1;
-    static stats = {
-      mutationBatches: 0,
-      observedRecords: 0,
-      frames: 0,
-      dispatchedListeners: 0,
-      saturatedFrames: 0,
-      fullSyncFrames: 0,
-    };
-    static handleVisibilityChange = () => {
-      if (document.hidden) {
+    static unsubscribeDomPulse;
+    static ignoredRowRecords = 0;
+    static pulse = new _(
+      () => {
+        (document.addEventListener(`visibilitychange`, this.onVisibility),
+          (this.unsubscribeDomPulse = b.subscribe(
+            () => {
+              this.attachRoot() && this.pulse.refresh();
+            },
+            { immediate: !1, filter: (e) => S(e, v) },
+          )),
+          this.attachRoot());
+      },
+      () => {
         (this.observer?.disconnect(),
-          (this.pendingRecords = []),
-          (this.saturated = !1),
-          this.cancelScheduledDispatch());
-        return;
-      }
-      (this.observeRoot(),
-        (this.lastDispatchAt = 0),
-        (this.forceDispatch = !0),
-        this.schedule());
+          (this.observer = null),
+          (this.root = null),
+          this.unsubscribeDomPulse?.(),
+          (this.unsubscribeDomPulse = void 0),
+          document.removeEventListener(`visibilitychange`, this.onVisibility));
+      },
+    );
+    static onVisibility = () => {
+      (this.observer?.disconnect(),
+        this.pulse.reset(),
+        !document.hidden &&
+          (this.attachRoot() || this.observe(), this.pulse.refresh()));
     };
-    static subscribe(e, t = {}) {
-      let n = { listener: e, filter: t.filter };
-      return (
-        this.subscriptions.add(n),
-        this.ensureStarted(),
-        t.immediate !== !1 && this.callListener(e),
-        () => {
-          (this.subscriptions.delete(n),
-            this.subscriptions.size === 0 && this.stop());
-        }
-      );
+    static attachRoot() {
+      if (
+        this.root?.isConnected &&
+        this.root.matches(`#main-view,[data-testid="main-view"]`)
+      )
+        return !1;
+      let e = y();
+      return e === this.root
+        ? !1
+        : (this.observer?.disconnect(),
+          this.pulse.reset(),
+          (this.root = e),
+          this.observe(),
+          !0);
+    }
+    static observe() {
+      !this.root ||
+        document.hidden ||
+        ((this.observer ??= new MutationObserver((e) => {
+          let t =
+            ee() && e.length <= ae
+              ? se(() => this.ignoredRowRecords++)
+              : void 0;
+          this.pulse.enqueue(e, t);
+        })),
+        this.observer.observe(this.root, { childList: !0, subtree: !0 }));
+    }
+    static subscribe(e, t) {
+      return this.pulse.subscribe(e, t);
     }
     static getRoot() {
       return this.root?.isConnected ? this.root : null;
     }
     static getStats() {
-      return { ...this.stats };
+      return {
+        ...this.pulse.getStats(),
+        ignoredRowRecords: this.ignoredRowRecords,
+      };
     }
     static destroy() {
-      (this.subscriptions.clear(),
-        this.stop(),
-        (this.stats = {
-          mutationBatches: 0,
-          observedRecords: 0,
-          frames: 0,
-          dispatchedListeners: 0,
-          saturatedFrames: 0,
-          fullSyncFrames: 0,
-        }));
-    }
-    static ensureStarted() {
-      ((this.unsubscribeDomPulse ||=
-        (document.addEventListener(
-          `visibilitychange`,
-          this.handleVisibilityChange,
-        ),
-        _.subscribe(
-          () => {
-            let e = this.root;
-            (this.attachRoot(),
-              this.root !== e && ((this.forceDispatch = !0), this.schedule()));
-          },
-          { immediate: !1, filter: (e) => y(e, h) },
-        ))),
-        this.attachRoot());
-    }
-    static attachRoot() {
-      let e =
-        this.root?.isConnected &&
-        this.root.matches(`#main-view,[data-testid="main-view"]`)
-          ? this.root
-          : g();
-      (e === this.root && this.root?.isConnected) ||
-        (this.observer?.disconnect(),
-        (this.observer = null),
-        (this.pendingRecords = []),
-        (this.saturated = !1),
-        (this.root = e),
-        this.root &&
-          ((this.observer = new MutationObserver((e) => {
-            if (
-              (this.stats.mutationBatches++,
-              (this.stats.observedRecords += e.length),
-              document.hidden)
-            ) {
-              ((this.pendingRecords = []), (this.saturated = !0));
-              return;
-            }
-            for (let t of e)
-              if (!this.saturated) {
-                if (this.pendingRecords.length >= x) {
-                  this.saturated = !0;
-                  continue;
-                }
-                this.pendingRecords.push(t);
-              }
-            this.schedule();
-          })),
-          this.observeRoot()));
-    }
-    static observeRoot() {
-      !this.observer ||
-        !this.root ||
-        document.hidden ||
-        this.observer.observe(this.root, { childList: !0, subtree: !0 });
-    }
-    static schedule() {
-      if (
-        document.hidden ||
-        this.subscriptions.size === 0 ||
-        this.frameId !== null ||
-        this.timerId !== null
-      )
-        return;
-      let e = this.saturated ? C : S,
-        t = performance.now() - this.lastDispatchAt,
-        n = Math.max(0, e - t),
-        r = () => {
-          ((this.timerId = null),
-            (this.frameId = requestAnimationFrame(() => {
-              this.frameId = null;
-              let e = performance.now();
-              ((this.lastDispatchAt = e), this.attachRoot());
-              let t = this.pendingRecords,
-                n = this.saturated,
-                r = this.forceDispatch || (n && e - this.lastFullSyncAt >= w);
-              ((this.pendingRecords = []),
-                (this.saturated = !1),
-                (this.forceDispatch = !1),
-                this.stats.frames++,
-                n && this.stats.saturatedFrames++,
-                r && (this.stats.fullSyncFrames++, (this.lastFullSyncAt = e)),
-                this.subscriptions.forEach(({ listener: e, filter: n }) => {
-                  (!r && n && !n(t)) ||
-                    (this.stats.dispatchedListeners++, this.callListener(e));
-                }));
-            })));
-        };
-      n <= 0 ? r() : (this.timerId = window.setTimeout(r, n));
-    }
-    static stop() {
-      (this.observer?.disconnect(),
-        (this.observer = null),
-        (this.root = null),
-        (this.pendingRecords = []),
-        (this.saturated = !1),
-        (this.forceDispatch = !1),
-        this.unsubscribeDomPulse?.(),
-        (this.unsubscribeDomPulse = null),
-        document.removeEventListener(
-          `visibilitychange`,
-          this.handleVisibilityChange,
-        ),
-        this.cancelScheduledDispatch(),
-        (this.lastDispatchAt = 0),
-        (this.lastFullSyncAt = 0));
-    }
-    static cancelScheduledDispatch() {
-      (this.frameId !== null &&
-        (cancelAnimationFrame(this.frameId), (this.frameId = null)),
-        this.timerId !== null &&
-          (window.clearTimeout(this.timerId), (this.timerId = null)));
-    }
-    static callListener(e) {
-      try {
-        e();
-      } catch (e) {
-        Luminous.Logger.error(`UI`, `Main-view pulse listener failed`, e);
-      }
+      (this.pulse.destroy(), (this.ignoredRowRecords = 0));
     }
   },
-  E = class {
-    static STRUCTURAL_SELECTOR = [
-      e,
-      i,
-      a,
-      t,
-      n,
-      `#Desktop_PanelContainer_Id`,
-      `#lyrics-cinema`,
-      `video`,
-    ].join(`,`);
+  ce = class {
     static listeners = new Map();
     static unsubscribeDomPulse = null;
     static unsubscribeMainViewPulse = null;
@@ -1446,13 +1473,13 @@ var x = 64,
       this.initialized ||
         !this.enabled ||
         ((this.initialized = !0),
-        (this.unsubscribeDomPulse = _.subscribe(() => this.scheduleCheck(), {
+        (this.unsubscribeDomPulse = b.subscribe(() => this.scheduleCheck(), {
           immediate: !1,
-          filter: (e) => y(e, this.STRUCTURAL_SELECTOR),
+          filter: (e) => S(e, l),
         })),
-        (this.unsubscribeMainViewPulse = T.subscribe(
+        (this.unsubscribeMainViewPulse = O.subscribe(
           () => this.scheduleCheck(),
-          { immediate: !1, filter: (e) => y(e, this.STRUCTURAL_SELECTOR) },
+          { immediate: !1, filter: (e) => S(e, l) },
         )),
         this.check());
     }
@@ -1642,7 +1669,7 @@ var x = 64,
       return (t || ((t = new Set()), this.listeners.set(e, t)), t);
     }
   },
-  D = class {
+  k = class {
     static disabledLevels = new Set([`INFO`]);
     static disabledChannels = new Set();
     static levelStyles = {
@@ -1704,63 +1731,43 @@ var x = 64,
     }
     static printBanner() {
       (console.log(
-        `%c Luminous v2.4.8 %c by streetraceing `,
+        `%c Luminous v2.5.0 %c by streetraceing `,
         `background:#1DB954;color:#000;padding:6px 12px;border-radius:8px 0 0 8px;font-weight:600;`,
         `background:#181818;color:#1DB954;padding:6px 12px;border-radius:0 8px 8px 0;font-weight:500;`,
       ),
         console.log(
-          `%c build: 13/11/2026 16:19:07 UTC+03:00 `,
+          `%c build: 25/12/2026 23:33:06 UTC+03:00 `,
           `color:#888;font-size:12px;`,
         ));
     }
   },
-  O = { status: `booting`, brokenSince: null },
-  k = new Set();
-function A() {
-  return O;
+  A = { status: `booting` },
+  j = new Set();
+function M() {
+  return A;
 }
-function j(e) {
-  let t = { ...O, ...e };
-  (t.status === O.status && t.brokenSince === O.brokenSince) ||
-    ((O = t), k.forEach((e) => te(e)));
+function N(e) {
+  e.status !== A.status && ((A = e), j.forEach((e) => ue(e)));
 }
-function ee(e) {
+function le(e) {
   return (
-    k.add(e),
-    te(e),
+    j.add(e),
+    ue(e),
     () => {
-      k.delete(e);
+      j.delete(e);
     }
   );
 }
-function te(e) {
+function ue(e) {
   try {
-    e(O);
+    e(A);
   } catch (e) {
-    D.error(`Main`, `UI health listener failed`, e);
+    k.error(`Main`, `UI health listener failed`, e);
   }
 }
-var M = `luminous-playlist-background`,
-  N = `--luminous-playlist-background-image`,
-  ne = [
-    `.main-view-container`,
-    `.before-scroll-node`,
-    `[data-testid="playlist-page"]`,
-    `[data-testid="playlist-tracklist"]`,
-    `[data-testid="entity-header"]`,
-  ].join(`,`),
-  re = [
-    `[data-testid="playlist-page"]`,
-    `[data-testid="playlist-tracklist"]`,
-    `.marketplace-content`,
-    `#searchPage`,
-    `section[data-testid="episode"]`,
-    `section[data-test-uri^="spotify:artist:"]`,
-    `section[data-testid="home-page"]`,
-    `div[data-testid="test-ref-div"]`,
-    `[data-testid="entity-header"]`,
-  ].join(`,`),
-  ie = [
+var de = `luminous-playlist-background`,
+  fe = `--luminous-playlist-background-image`,
+  pe = [
     `.Root__top-container #main-view`,
     `.Root__top-container [data-testid="main-view"]`,
     `#main-view`,
@@ -1768,15 +1775,15 @@ var M = `luminous-playlist-background`,
     `.Root__top-container .main-view-container`,
     `.main-view-container`,
   ],
-  ae = null;
-function oe() {
-  for (let e of ie) if (document.querySelector(e)) return ((ae = e), e);
-  return null;
+  P = null;
+function me() {
+  for (let e of pe) if (document.querySelector(e)) return ((P = e), e);
+  return ((P = null), null);
 }
-function se() {
-  return ae;
+function he() {
+  return P;
 }
-var P = class {
+var F = class {
     static playlistBackground(e) {
       let t = null,
         n = null,
@@ -1787,8 +1794,8 @@ var P = class {
         s = null;
       function c() {
         s &&
-          (s.classList.remove(M),
-          s.style.removeProperty(N),
+          (s.classList.remove(de),
+          s.style.removeProperty(fe),
           (s = null),
           (o = null));
       }
@@ -1807,7 +1814,7 @@ var P = class {
       function u() {
         if (a) return;
         let e =
-          T.getRoot()?.querySelector(`.main-view-container`) ??
+          O.getRoot()?.querySelector(`.main-view-container`) ??
           document.querySelector(`.main-view-container`);
         (e === t && t?.isConnected) || (l(null), c(), (t = e));
       }
@@ -1834,12 +1841,12 @@ var P = class {
         (r !== s && (c(), (s = r)),
           i !== o &&
             ((o = i),
-            r.classList.add(M),
-            r.style.setProperty(N, i),
+            r.classList.add(de),
+            r.style.setProperty(fe, i),
             e?.onBackgroundChange?.(i, n, r)));
       }
-      let p = T.subscribe(d, {
-        filter: (e) => y(e, ne) || v(e, `.before-scroll-node`),
+      let p = O.subscribe(d, {
+        filter: (e) => S(e, w) || x(e, `.before-scroll-node`),
       });
       return {
         disconnect() {
@@ -1876,7 +1883,7 @@ var P = class {
           (i = a(i, `luminous-artist-image-ancestor`)));
       }
       function s() {
-        let e = T.getRoot();
+        let e = O.getRoot();
         (e === t && t?.isConnected) || (o(), (t = e));
       }
       function c(e, n) {
@@ -1938,9 +1945,9 @@ var P = class {
         }),
           (i = a));
       }
-      let u = T.subscribe(l, {
+      let u = O.subscribe(l, {
         filter: (e) =>
-          y(e, re) ||
+          S(e, T) ||
           e.some((e) => {
             let t = e.target;
             return t instanceof Element
@@ -1949,7 +1956,7 @@ var P = class {
                 ) ||
                   (t.closest(`section[data-test-uri^="spotify:artist:"]`) !==
                     null &&
-                    y([e], `img`))
+                    S([e], `img`))
               : !1;
           }),
       });
@@ -1986,8 +1993,8 @@ var P = class {
           a,
         );
       }
-      let a = _.subscribe(i, {
-        filter: (e) => y(e, `#Desktop_LeftSidebar_Id`),
+      let a = b.subscribe(i, {
+        filter: (e) => S(e, `#Desktop_LeftSidebar_Id`),
       });
       return {
         disconnect() {
@@ -1996,89 +2003,58 @@ var P = class {
       };
     }
     static uiMountWatcher() {
-      let e = !1,
-        t = null,
-        n = null;
-      function r() {
-        return oe() !== null;
-      }
-      function i() {
-        return !!(
-          document.querySelector(`.main-view-container`) ||
-          document.querySelector(`[data-testid="main-view"]`) ||
-          document.querySelector(`#main-view`)
-        );
-      }
-      function a() {
-        try {
-          return !!Spicetify?.Player?.data?.item;
-        } catch {
-          return !1;
+      let e;
+      function t() {
+        if (me()) {
+          (window.clearTimeout(e), (e = void 0), N({ status: `ready` }));
+          return;
         }
-      }
-      function o() {
-        if (!e) {
-          if (!r()) {
-            (a()
-              ? n === null &&
-                (n = window.setTimeout(() => {
-                  ((n = null),
-                    !e &&
-                      A().status === `booting` &&
-                      (D.warn(
-                        `Main`,
-                        `Spotify shell selector not found; promoting to ready because Player has a track. Spicetify ≥ 2.45.2 is required for Spotify 1.3.3+.`,
-                      ),
-                      (t = null),
-                      j({ status: `ready`, brokenSince: null })));
-                }, 4e3))
-              : n !== null && (window.clearTimeout(n), (n = null)),
-              (t = null),
-              j({ status: `booting`, brokenSince: null }));
-            return;
-          }
-          if ((n !== null && (window.clearTimeout(n), (n = null)), i())) {
-            ((t = null), j({ status: `ready`, brokenSince: null }));
-            return;
-          }
-          (t === null &&
-            ((t = Date.now()),
-            D.info(`Main`, `Waiting for Spotify UI mount...`)),
-            j({ status: `waiting`, brokenSince: t }));
+        if (!Luminous.Song.getSync()) {
+          N({ status: `booting` });
+          return;
         }
+        M().status === `ready` ||
+          e !== void 0 ||
+          (e = window.setTimeout(() => {
+            ((e = void 0),
+              me() ||
+                k.warn(
+                  `Main`,
+                  `Spotify shell selector not found. Using the active track as a fallback.`,
+                ),
+              N({ status: `ready` }));
+          }, 4e3));
       }
-      let s = _.subscribe(o, {
+      Luminous.Song.addEventListener(`ready`, t);
+      let n = b.subscribe(t, {
           filter: (e) =>
-            y(
+            S(
               e,
               `.Root__top-container,#main-view,[data-testid="main-view"],.main-view-container`,
             ),
         }),
-        c = T.subscribe(o, {
+        r = O.subscribe(t, {
           immediate: !1,
           filter: (e) =>
-            y(e, `.main-view-container,[data-testid="main-view"],#main-view`),
+            S(e, `.main-view-container,[data-testid="main-view"],#main-view`),
         });
       return {
         disconnect() {
-          ((e = !0),
-            n !== null && (window.clearTimeout(n), (n = null)),
-            s(),
-            c(),
-            (t = null),
-            j({ status: `booting`, brokenSince: null }));
+          (window.clearTimeout(e),
+            Luminous.Song.removeEventListener(`ready`, t),
+            n(),
+            r(),
+            N({ status: `booting` }));
         },
       };
     }
     static observeCinema() {
-      let e = null,
-        t = !1,
-        n = null;
-      function r() {
-        (n?.classList.remove(`luminous-cinema-has-video`), (n = null));
+      let e = null;
+      function t() {
+        (e?.classList.remove(`luminous-cinema-has-video`), (e = null));
       }
-      function i() {
-        if (n?.querySelector(`video`)) return !0;
+      function n() {
+        if (e?.querySelector(`video`)) return !0;
         for (let e of document.querySelectorAll(`video`))
           if (
             !(!e.closest(`.Root__top-container`) || e.closest(c)) &&
@@ -2087,78 +2063,47 @@ var P = class {
             return !0;
         return !1;
       }
-      function a() {
-        let e = document.querySelector(`#lyrics-cinema`);
-        (e !== n && r(),
-          (n = e),
-          n && n.classList.toggle(`luminous-cinema-has-video`, i()));
+      function r() {
+        let r = document.querySelector(`#lyrics-cinema`);
+        (r !== e && t(),
+          (e = r),
+          e && e.classList.toggle(`luminous-cinema-has-video`, n()));
       }
-      function o() {
-        t = !1;
-        let e = document.documentElement;
-        (e.hasAttribute(`data-transition`) &&
-          e.removeAttribute(`data-transition`),
-          [
-            `data-right-sidebar-open-preenter`,
-            `data-right-sidebar-open-preexit`,
-            `data-right-sidebar-open-duringexit`,
-            `data-right-sidebar-open-postexit`,
-          ].forEach((t) => {
-            e.hasAttribute(t) && e.removeAttribute(t);
-          }));
-      }
-      function s() {
-        t || ((t = !0), queueMicrotask(o));
-      }
-      ((e = new MutationObserver(s)),
-        e.observe(document.documentElement, {
-          attributes: !0,
-          attributeFilter: [
-            `data-transition`,
-            `data-right-sidebar-open-preenter`,
-            `data-right-sidebar-open-duringenter`,
-            `data-right-sidebar-open-postenter`,
-            `data-right-sidebar-open-preexit`,
-            `data-right-sidebar-open-duringexit`,
-            `data-right-sidebar-open-postexit`,
-          ],
-        }),
-        o(),
-        a());
-      let l = _.subscribe(a, {
+      r();
+      let i = b.subscribe(r, {
           immediate: !1,
-          filter: (e) => y(e, `#lyrics-cinema,video`),
+          filter: (e) => S(e, `#lyrics-cinema,video`),
         }),
-        u = T.subscribe(a, {
+        a = O.subscribe(r, {
           immediate: !1,
-          filter: (e) => y(e, `#lyrics-cinema,video`),
+          filter: (e) => S(e, `#lyrics-cinema,video`),
         });
       return {
         disconnect() {
-          (e?.disconnect(), (e = null), l(), u(), r(), (t = !1));
+          (i(), a(), t());
         },
       };
     }
   },
-  ce = class {
+  ge = class {
     static get() {
       let e = Luminous.Canvas.get(),
         t = Luminous.Song.getSync();
       return {
         luminous: {
-          version: `2.4.8`,
-          buildTime: `13/11/2026 16:19:07 UTC+03:00`,
+          version: `2.5.0`,
+          buildTime: `25/12/2026 23:33:06 UTC+03:00`,
         },
         runtime: {
           background: Luminous.Background.getType(),
           canvasMode: e.mode,
           canvasSource: e.source,
           track: t?.title ?? null,
-          uiHealth: A().status,
+          uiHealth: M().status,
           documentHidden: document.hidden,
-          shellSelector: se(),
+          shellSelector: he(),
         },
-        performance: { domPulse: _.getStats(), mainViewPulse: T.getStats() },
+        performance: { domPulse: b.getStats(), mainViewPulse: O.getStats() },
         settings: Luminous.Settings.snapshot(),
         environment: {
           platform: navigator.platform,
@@ -2180,7 +2125,7 @@ var P = class {
       }
     }
   },
-  le = class {
+  _e = class {
     static isDesktop() {
       return !!Spicetify.Platform?.NativeAPI;
     }
@@ -2303,10 +2248,10 @@ var P = class {
       }
     }
   },
-  F = `luminous-dynamic-palette`,
-  I = `luminous-palette-visible`,
-  ue = 700,
-  de = [
+  I = `luminous-dynamic-palette`,
+  L = `luminous-palette-visible`,
+  ve = 700,
+  ye = [
     `--luminous-palette-primary`,
     `--luminous-palette-secondary`,
     `--luminous-palette-accent`,
@@ -2321,7 +2266,7 @@ var P = class {
     `--luminous-blob-3-duration`,
     `--luminous-blob-4-duration`,
   ],
-  fe = [
+  be = [
     `luminous-effect-aurora`,
     `luminous-effect-ember`,
     `luminous-effect-bloom`,
@@ -2334,10 +2279,10 @@ var P = class {
     `luminous-effect-tone-balanced`,
     `luminous-effect-tone-light`,
   ],
-  L = 48,
-  pe = 24,
-  me = 20,
-  he = class {
+  R = 48,
+  xe = 24,
+  Se = 20,
+  Ce = class {
     static requestId = 0;
     static source = null;
     static cache = new Map();
@@ -2360,8 +2305,8 @@ var P = class {
         this.clearAppliedPalette());
     }
     static setMotionDuration(e) {
-      let t = Number.isFinite(e) ? Math.min(60, Math.max(8, e)) : me;
-      ((this.motionScale = t / me),
+      let t = Number.isFinite(e) ? Math.min(60, Math.max(8, e)) : Se;
+      ((this.motionScale = t / Se),
         this.getTargets().forEach((e) => {
           let t = this.targetProfiles.get(e);
           t && this.applyDurations(t.baseDurations, e);
@@ -2403,13 +2348,13 @@ var P = class {
       let n = await this.loadImage(e, t);
       if (t.aborted) throw new DOMException(`Aborted`, `AbortError`);
       let r = document.createElement(`canvas`);
-      ((r.width = L), (r.height = L));
+      ((r.width = R), (r.height = R));
       let i = r.getContext(`2d`, { willReadFrequently: !0 });
       if (!i) throw Error(`Canvas context unavailable`);
       ((i.imageSmoothingEnabled = !0),
         (i.imageSmoothingQuality = `high`),
-        i.drawImage(n, 0, 0, L, L));
-      let a = i.getImageData(0, 0, L, L).data;
+        i.drawImage(n, 0, 0, R, R));
+      let a = i.getImageData(0, 0, R, R).data;
       return this.analyzePixels(a);
     }
     static loadImage(e, t) {
@@ -2542,10 +2487,10 @@ var P = class {
           secondary: E,
           accent: D,
         } = this.createSceneColors(S, v, y, b),
-        O = [T, E, D].reduce((e, t) =>
+        ee = [T, E, D].reduce((e, t) =>
           this.relativeLuminance(t) > this.relativeLuminance(e) ? t : e,
         ),
-        k = [T, E, D].reduce((e, t) =>
+        te = [T, E, D].reduce((e, t) =>
           this.relativeLuminance(t) < this.relativeLuminance(e) ? t : e,
         );
       return {
@@ -2553,9 +2498,9 @@ var P = class {
         secondary: this.toHex(E),
         accent: this.toHex(D),
         light: this.toHex(
-          this.mix(O, { red: 255, green: 255, blue: 255 }, 0.34),
+          this.mix(ee, { red: 255, green: 255, blue: 255 }, 0.34),
         ),
-        dark: this.toHex(this.mix(k, { red: 0, green: 0, blue: 0 }, 0.62)),
+        dark: this.toHex(this.mix(te, { red: 0, green: 0, blue: 0 }, 0.62)),
         scene: S,
         energy: C,
         tone: w,
@@ -2736,7 +2681,7 @@ var P = class {
       return t ? (this.cache.delete(e), this.cache.set(e, t), t) : null;
     }
     static cachePalette(e, t) {
-      for (this.cache.set(e, t); this.cache.size > pe;) {
+      for (this.cache.set(e, t); this.cache.size > xe;) {
         let e = this.cache.keys().next().value;
         if (!e) return;
         this.cache.delete(e);
@@ -2747,13 +2692,13 @@ var P = class {
       let t = this.getTargets(),
         n =
           (this.activeTarget?.isConnected ? this.activeTarget : null) ??
-          t.find((e) => e.classList.contains(I)) ??
+          t.find((e) => e.classList.contains(L)) ??
           t[0];
       if (!n) return;
       this.cancelTransition();
-      let r = n.classList.contains(F) ? (t.find((e) => e !== n) ?? n) : n;
+      let r = n.classList.contains(I) ? (t.find((e) => e !== n) ?? n) : n;
       ((r.style.transition = `none`),
-        r.classList.remove(I),
+        r.classList.remove(L),
         (r.hidden = !1),
         r.style.setProperty(`--luminous-palette-primary`, e.primary),
         r.style.setProperty(`--luminous-palette-secondary`, e.secondary),
@@ -2770,12 +2715,12 @@ var P = class {
           String(e.brightness),
         ),
         r.style.setProperty(`--luminous-effect-contrast`, String(e.contrast)),
-        r.classList.remove(...fe),
+        r.classList.remove(...be),
         r.classList.add(
           `luminous-effect-${e.scene}`,
           `luminous-effect-energy-${e.energy}`,
           `luminous-effect-tone-${e.tone}`,
-          F,
+          I,
         ),
         this.targetProfiles.set(r, e),
         this.applyDurations(e.baseDurations, r),
@@ -2784,15 +2729,15 @@ var P = class {
             ((this.transitionFrame = null),
               r.isConnected &&
                 (r.style.removeProperty(`transition`),
-                r.classList.add(I),
-                n !== r && n.classList.remove(I),
+                r.classList.add(L),
+                n !== r && n.classList.remove(L),
                 (this.activeTarget = r),
                 (this.transitionTimer = window.setTimeout(() => {
                   ((this.transitionTimer = null),
                     t.forEach((e) => {
                       e !== r && this.clearTarget(e);
                     }));
-                }, ue))));
+                }, ve))));
           });
         })));
     }
@@ -2809,19 +2754,19 @@ var P = class {
       (this.cancelTransition(), (this.activeTarget = null));
       let e = this.getTargets();
       e.length !== 0 &&
-        (e.forEach((e) => e.classList.remove(I)),
+        (e.forEach((e) => e.classList.remove(L)),
         (this.transitionTimer = window.setTimeout(() => {
           ((this.transitionTimer = null),
             e.forEach((e) => this.clearTarget(e)));
-        }, ue)));
+        }, ve)));
     }
     static clearTarget(e) {
       ((e.hidden = !0),
-        de.forEach((t) => {
+        ye.forEach((t) => {
           e.style.removeProperty(t);
         }),
         e.style.removeProperty(`transition`),
-        e.classList.remove(...fe, F, I),
+        e.classList.remove(...be, I, L),
         this.targetProfiles.delete(e));
     }
     static cancelTransition() {
@@ -2840,10 +2785,10 @@ var P = class {
       );
     }
     static hasAppliedPalette() {
-      return this.getTargets().some((e) => e.classList.contains(F));
+      return this.getTargets().some((e) => e.classList.contains(I));
     }
   },
-  ge = class {
+  we = class {
     static STORAGE_KEY = `luminous-settings`;
     static PERSIST_DELAY_MS = 180;
     static registry = new Map();
@@ -2852,6 +2797,7 @@ var P = class {
     static savedValues = new Map();
     static persistTimer = null;
     static initialized = !1;
+    static lastSaved = null;
     static batchDepth = 0;
     static persistQueued = !1;
     static handlePageHide = () => {
@@ -2866,9 +2812,10 @@ var P = class {
         }),
         this.registry.forEach((e, t) => {
           let n = this.normalizeValue(e, this.savedValues.get(t));
-          (this.values.set(t, n),
-            this.savedValues.set(t, n),
-            this.apply(t, e, n));
+          (this.values.set(t, n), this.savedValues.set(t, n));
+        }),
+        this.registry.forEach((e, t) => {
+          this.apply(t, e, this.values.get(t));
         }),
         window.addEventListener(`pagehide`, this.handlePageHide),
         this.persistNow());
@@ -2885,7 +2832,8 @@ var P = class {
         this.registry.clear(),
         (this.batchDepth = 0),
         (this.persistQueued = !1),
-        (this.initialized = !1));
+        (this.initialized = !1),
+        (this.lastSaved = null));
     }
     static register(e, t) {
       if ((this.registry.set(e, t), !this.initialized)) return;
@@ -2996,7 +2944,8 @@ var P = class {
         let e = Spicetify.LocalStorage.get(this.STORAGE_KEY);
         if (!e) return {};
         let t = JSON.parse(e);
-        if (typeof t == `object` && t && !Array.isArray(t)) return t;
+        if (typeof t == `object` && t && !Array.isArray(t))
+          return ((this.lastSaved = e), t);
       } catch (e) {
         Luminous.Logger.warn(`Settings`, `Failed to read saved settings`, e);
       }
@@ -3050,15 +2999,14 @@ var P = class {
         this.persistNow());
     }
     static persistNow() {
-      let e = {};
-      this.registry.forEach((t, n) => {
-        e[n] = this.values.get(n) ?? t.default;
-      });
-      try {
-        Spicetify.LocalStorage.set(this.STORAGE_KEY, JSON.stringify(e));
-      } catch (e) {
-        Luminous.Logger.error(`Settings`, `Failed to persist settings`, e);
-      }
+      let e = JSON.stringify(this.snapshot());
+      if (e !== this.lastSaved)
+        try {
+          (Spicetify.LocalStorage.set(this.STORAGE_KEY, e),
+            (this.lastSaved = e));
+        } catch (e) {
+          Luminous.Logger.error(`Settings`, `Failed to persist settings`, e);
+        }
     }
     static emit(e, t) {
       this.listeners.get(e)?.forEach((n) => {
@@ -3077,7 +3025,7 @@ var P = class {
       return (t || ((t = new Set()), this.listeners.set(e, t)), t);
     }
   },
-  _e = class {
+  Te = class {
     static PLAYER_TIMEOUT_MESSAGE = `Spicetify Player not available`;
     static INITIAL_TRACK_SYNC_INTERVAL = 100;
     static current = null;
@@ -3085,6 +3033,7 @@ var P = class {
     static listeners = new Map();
     static ready = !1;
     static eventsBound = !1;
+    static initialization;
     static initPromise = null;
     static initialTrackTimer = null;
     static readyPromise = Promise.resolve();
@@ -3097,15 +3046,24 @@ var P = class {
       this.resetReadyPromise();
     }
     static init(e = 15e3) {
-      return this.eventsBound
-        ? Promise.resolve()
-        : ((this.initPromise ||= this.initialize(e).finally(() => {
-            this.initPromise = null;
-          })),
-          this.initPromise);
+      if (this.eventsBound) return Promise.resolve();
+      if (this.initPromise) return this.initPromise;
+      let t = new AbortController();
+      return (
+        (this.initialization = t),
+        (this.initPromise = this.initialize(e, t.signal).finally(() => {
+          this.initialization === t &&
+            ((this.initialization = void 0), (this.initPromise = null));
+        })),
+        this.initPromise
+      );
     }
     static destroy() {
-      if (this.eventsBound)
+      if (
+        (this.initialization?.abort(),
+        (this.initialization = void 0),
+        this.eventsBound)
+      )
         try {
           Spicetify.Player.removeEventListener(
             `songchange`,
@@ -3164,29 +3122,36 @@ var P = class {
         this.getSync()
       );
     }
-    static async initialize(e) {
-      (await this.waitForPlayer(e),
-        this.bindEvents(),
-        this.syncCurrentTrack() || this.startInitialTrackSync(e));
+    static async initialize(e, t) {
+      (await this.waitForPlayer(e, t),
+        !t.aborted &&
+          (this.bindEvents(),
+          this.syncCurrentTrack() || this.startInitialTrackSync(e)));
     }
-    static waitForPlayer(e) {
-      return new Promise((t, n) => {
-        let r = performance.now(),
-          i = () => {
-            if (
-              typeof Spicetify < `u` &&
-              typeof Spicetify.Player?.addEventListener == `function`
-            ) {
-              t();
-              return;
-            }
-            if (performance.now() - r > e) {
-              n(Error(this.PLAYER_TIMEOUT_MESSAGE));
-              return;
-            }
-            requestAnimationFrame(i);
+    static waitForPlayer(e, t) {
+      return new Promise((n, r) => {
+        let i = performance.now(),
+          a,
+          o = () => {
+            (cancelAnimationFrame(a), n());
           };
-        i();
+        t.addEventListener(`abort`, o, { once: !0 });
+        let s = () => {
+          if (
+            typeof Spicetify < `u` &&
+            typeof Spicetify.Player?.addEventListener == `function`
+          ) {
+            (t.removeEventListener(`abort`, o), n());
+            return;
+          }
+          if (performance.now() - i > e) {
+            (t.removeEventListener(`abort`, o),
+              r(Error(this.PLAYER_TIMEOUT_MESSAGE)));
+            return;
+          }
+          a = requestAnimationFrame(s);
+        };
+        s();
       });
     }
     static bindEvents() {
@@ -3249,12 +3214,12 @@ var P = class {
     }
     static createTrackSignature(e) {
       let t = e.artists?.map((e) => e.name).join(`|`) ?? ``,
-        n = ye(e);
+        n = De(e);
       return `${e.uri}\u0000${e.name}\u0000${t}\u0000${n ?? ``}`;
     }
     static createPayload(e) {
       let t = e.artists?.map((e) => e.name) ?? [],
-        n = ye(e);
+        n = De(e);
       return {
         track: e,
         name: e.name,
@@ -3288,7 +3253,7 @@ var P = class {
       });
     }
   };
-function ve(e) {
+function Ee(e) {
   if (!e) return null;
   if (e.startsWith(`spotify:image:`)) {
     let t = e.slice(14);
@@ -3296,7 +3261,7 @@ function ve(e) {
   }
   return e;
 }
-function ye(e) {
+function De(e) {
   let t = [
     ...(e.images ?? []).map((e) => e.url),
     ...(e.album?.images ?? []).map((e) => e.url),
@@ -3306,62 +3271,136 @@ function ye(e) {
     e.metadata?.image_small_url,
   ];
   for (let e of t) {
-    let t = ve(e?.trim());
+    let t = Ee(e?.trim());
     if (t) return t;
   }
   return null;
 }
-function be() {
+function Oe() {
   let e = window.Luminous;
-  if (typeof e?.destroy == `function`)
-    try {
-      e.destroy();
-    } catch (e) {
-      console.warn(`[Luminous] Failed to clean previous runtime`, e);
-    }
+  if (typeof e?.destroy != `function`) return !1;
+  try {
+    return (e.destroy(), !0);
+  } catch (e) {
+    return (console.warn(`[Luminous] Failed to clean previous runtime`, e), !1);
+  }
 }
-function xe(e) {
+function ke(e) {
   Object.defineProperty(window, 'Luminous', {
     value: {
-      Background: u,
-      Canvas: E,
-      Diagnostics: ce,
-      Song: _e,
-      Native: le,
-      Palette: he,
-      Settings: ge,
-      Logger: D,
+      Background: d,
+      Canvas: ce,
+      Diagnostics: ge,
+      Song: Te,
+      Native: _e,
+      Palette: Ce,
+      Settings: we,
+      Logger: k,
       destroy: e,
-      version: `2.4.8`,
+      version: `2.5.0`,
     },
     configurable: !0,
   });
 }
-function R() {
-  return Spicetify.React;
+var Ae = 380,
+  je = 2600,
+  Me = 200;
+function Ne(e) {
+  if (document.hidden) return;
+  let t = document.createElement(`div`);
+  ((t.className = `luminous-splash`),
+    t.setAttribute(`role`, `status`),
+    t.style.setProperty(`--luminous-splash-fade`, `${Me}ms`));
+  let n = document.createElement(`span`);
+  ((n.textContent = `Luminous`), t.append(n));
+  let r = 0,
+    i,
+    a,
+    o,
+    s = !1,
+    c = window.setTimeout(p, je);
+  function l() {
+    (document.removeEventListener(`DOMContentLoaded`, m),
+      window.clearTimeout(c),
+      window.clearTimeout(i),
+      o?.(),
+      (o = void 0));
+  }
+  function u() {
+    (l(),
+      window.clearTimeout(a),
+      document.removeEventListener(`visibilitychange`, d),
+      t.removeEventListener(`transitionend`, f),
+      t.remove(),
+      e());
+  }
+  function d() {
+    document.hidden && u();
+  }
+  function f(e) {
+    e.target === t && e.propertyName === `opacity` && u();
+  }
+  function p() {
+    if (!s) {
+      if (
+        ((s = !0),
+        l(),
+        !t.isConnected ||
+          document.hidden ||
+          Luminous.Settings.get(`reduceMotion`) ||
+          window.matchMedia(`(prefers-reduced-motion: reduce)`).matches)
+      ) {
+        u();
+        return;
+      }
+      (t.addEventListener(`transitionend`, f),
+        t.classList.add(`luminous-splash--leaving`),
+        (a = window.setTimeout(u, 280)));
+    }
+  }
+  function m() {
+    if (!document.body || document.hidden) return u();
+    ((r = performance.now()),
+      document.body.append(t),
+      (o = le(({ status: e }) => {
+        if ((window.clearTimeout(i), e !== `ready`)) return;
+        let t = performance.now() - r;
+        i = window.setTimeout(p, Math.max(50, Ae - t));
+      })));
+  }
+  return (
+    document.addEventListener(`visibilitychange`, d),
+    document.body
+      ? m()
+      : document.addEventListener(`DOMContentLoaded`, m, { once: !0 }),
+    u
+  );
 }
 function z() {
-  return R().useEffect;
-}
-function Se() {
-  return R().useMemo;
+  return Spicetify.React;
 }
 function B() {
-  return R().useRef;
+  return z().useEffect;
+}
+function Pe() {
+  return z().useMemo;
+}
+function Fe() {
+  return z().useRef;
 }
 function V() {
-  return R().useState;
+  return z().useState;
 }
-function Ce() {
-  let e = z(),
-    t = Se(),
+function Ie() {
+  let e = B(),
+    t = Pe(),
     n = V(),
     [r, i] = n(() => Luminous.Song.getSync()),
     [a, o] = n(() => Luminous.Canvas.get()),
     [s, c] = n(() => Luminous.Settings.get(`dynamicBackground`) !== !1),
     [l, u] = n(() => Luminous.Settings.get(`musicVideoBackground`)),
     [d, f] = n(() => Luminous.Settings.get(`dynamicPalette`) !== !1),
-    [p, m] = n(() => A().status !== `booting`),
+    [p, m] = n(() => M().status !== `booting`),
     h = !!a.video && (a.mode !== `npv-video` || l !== `artwork`),
     g = t(
       () =>
@@ -3401,7 +3440,7 @@ function Ce() {
         Luminous.Canvas.addEventListener(`mount`, d),
         Luminous.Canvas.addEventListener(`change`, d),
         Luminous.Canvas.addEventListener(`unmount`, d));
-      let p = ee((e) => {
+      let p = le((e) => {
           m(e.status !== `booting`);
         }),
         h = Luminous.Settings.subscribe(
@@ -3474,109 +3513,8 @@ function Ce() {
     null
   );
 }
-var we = 600,
-  Te = 2600,
-  Ee = 1500,
-  De = Date.now();
-function Oe() {
-  let e = R(),
-    t = z(),
-    n = Se(),
-    r = B(),
-    i = V(),
-    [a, o] = i(!0),
-    [s, c] = i(() => A()),
-    [l, u] = i(() => Date.now()),
-    d = r(null),
-    f = r(!1),
-    p = s.status !== `booting`;
-  (t(() => {
-    p &&
-      document.documentElement.classList.remove(`luminous-bootstrap-pending`);
-  }, [p]),
-    t(() => {
-      if (a) return ee(c);
-    }, [a]),
-    t(() => {
-      if (!p || f.current) return;
-      d.current === null && (d.current = De);
-      let e = Date.now() - d.current,
-        t = s.status === `ready` ? we : Te,
-        n = Math.max(0, t - e),
-        r = window.setTimeout(() => {
-          ((f.current = !0), o(!1));
-        }, n);
-      return () => window.clearTimeout(r);
-    }, [s.status, p]),
-    t(() => {
-      if (!p || !a || s.status !== `waiting`) return;
-      let e = window.setInterval(() => {
-        u(Date.now());
-      }, 500);
-      return () => window.clearInterval(e);
-    }, [s.status, p, a]));
-  let m = n(
-      () =>
-        s.status === `waiting` && s.brokenSince
-          ? `Waiting for Spotify UI... (${ke(l - s.brokenSince)})`
-          : s.status === `ready`
-            ? `Welcome back. Lighting up Spotify...`
-            : `Starting Luminous...`,
-      [s.brokenSince, s.status, l],
-    ),
-    h =
-      s.status === `waiting` &&
-      s.brokenSince !== null &&
-      l - s.brokenSince >= Ee;
-  return p
-    ? e.createElement(
-        `div`,
-        {
-          className: `luminous-splash${a ? `` : ` luminous-splash--hidden`}`,
-          'aria-hidden': a ? `false` : `true`,
-        },
-        e.createElement(
-          `div`,
-          { className: `luminous-splash__panel` },
-          e.createElement(
-            `div`,
-            { className: `luminous-splash__mark` },
-            e.createElement(`svg`, {
-              className: `luminous-splash__luminous-icon`,
-              viewBox: `0 0 16 16`,
-              'aria-hidden': `true`,
-              focusable: `false`,
-              dangerouslySetInnerHTML: {
-                __html: Spicetify.SVGIcons?.brightness ?? ``,
-              },
-            }),
-          ),
-          e.createElement(
-            `div`,
-            { className: `luminous-splash__copy` },
-            e.createElement(`span`, null, `Luminous`),
-            e.createElement(`small`, null, m),
-          ),
-          e.createElement(
-            `div`,
-            { className: `luminous-splash__loader` },
-            e.createElement(`span`),
-          ),
-          h &&
-            e.createElement(
-              `div`,
-              { className: `luminous-splash__hint` },
-              `Spotify is taking longer than expected. The splash will close automatically.`,
-            ),
-        ),
-      )
-    : null;
-}
-function ke(e) {
-  return `${Math.max(0, Math.floor(e / 1e3))}s`;
-}
-var Ae = [`still`, `drift`, `float`],
-  je = [`auto`, `artwork`],
+var Le = [`still`, `drift`, `float`],
+  Re = [`auto`, `artwork`],
   H = (e, t, n) => (r) => {
     if (
       (typeof r != `number` && typeof r != `string`) ||
@@ -3588,17 +3526,17 @@ var Ae = [`still`, `drift`, `float`],
   },
   U = (e) => (t) => (typeof t == `boolean` ? t : e),
   W = (e, t) => (n) => (typeof n == `string` && e.includes(n) ? n : t),
-  Me = (e, t, n) => {
+  ze = (e, t, n) => {
     t.forEach((t) => {
       Luminous.Settings.toggleClass(`${e}${t}`, t === n);
     });
   },
-  Ne = () => {
+  Be = () => {
     let e = Luminous.Settings.get(`dynamicBackground`) !== !1,
       t = Luminous.Settings.get(`backgroundSource`);
     Luminous.Canvas.setEnabled(e && t === `auto`);
   },
-  Pe = {
+  Ve = {
     backgroundBlur: {
       default: 24,
       normalize: H(24, 0, 48),
@@ -3644,7 +3582,7 @@ var Ae = [`still`, `drift`, `float`],
       normalize: U(!0),
       apply: (e) => {
         if (
-          (Luminous.Settings.toggleClass(`hideDynamicBackground`, !e), Ne(), e)
+          (Luminous.Settings.toggleClass(`hideDynamicBackground`, !e), Be(), e)
         ) {
           (Luminous.Settings.setVar(`--luminous-background`, `transparent`),
             Luminous.Settings.setVar(
@@ -3664,9 +3602,9 @@ var Ae = [`still`, `drift`, `float`],
     },
     backgroundSource: {
       default: `auto`,
-      normalize: W(je, `auto`),
+      normalize: W(Re, `auto`),
       apply: (e) => {
-        (Me(`luminous-source-`, je, e), Ne());
+        (ze(`luminous-source-`, Re, e), Be());
       },
     },
     musicVideoBackground: {
@@ -3682,8 +3620,8 @@ var Ae = [`still`, `drift`, `float`],
     },
     backgroundMotion: {
       default: `drift`,
-      normalize: W(Ae, `drift`),
-      apply: (e) => Me(`luminous-motion-`, Ae, e),
+      normalize: W(Le, `drift`),
+      apply: (e) => ze(`luminous-motion-`, Le, e),
     },
     motionDuration: {
       default: 20,
@@ -3693,13 +3631,17 @@ var Ae = [`still`, `drift`, `float`],
           Luminous.Palette.setMotionDuration(e));
       },
     },
+    spotifyOptimizations: { default: !0, normalize: U(!0) },
+    spotifyListOptimization: { default: !0, normalize: U(!0) },
+    spotifyScrollPause: { default: !0, normalize: U(!0) },
+    spotifyInstantHover: { default: !0, normalize: U(!0) },
     reduceMotion: {
       default: !1,
       normalize: U(!1),
       apply: (e) => Luminous.Settings.toggleClass(`luminous-reduce-motion`, e),
     },
   },
-  Fe = [
+  He = [
     {
       key: `dynamicBackground`,
       label: `Dynamic background`,
@@ -3821,8 +3763,36 @@ var Ae = [`still`, `drift`, `float`],
       section: `motion`,
       control: `toggle`,
     },
+    {
+      key: `spotifyOptimizations`,
+      label: `Spotify optimizations`,
+      description: `Turn all Spotify optimizations on or off. Your individual choices are saved.`,
+      section: `advanced`,
+      control: `toggle`,
+    },
+    {
+      key: `spotifyListOptimization`,
+      label: `Optimize track lists`,
+      description: `Skip redundant theme updates when Spotify recycles playlist rows.`,
+      section: `advanced`,
+      control: `toggle`,
+    },
+    {
+      key: `spotifyScrollPause`,
+      label: `Pause effects while scrolling`,
+      description: `Hold background motion while scrolling Spotify pages and sidebars.`,
+      section: `advanced`,
+      control: `toggle`,
+    },
+    {
+      key: `spotifyInstantHover`,
+      label: `Instant hover`,
+      description: `Skip transitions on Spotify track rows, library items and cards.`,
+      section: `advanced`,
+      control: `toggle`,
+    },
   ],
-  Ie = [
+  Ue = [
     {
       id: `balanced`,
       label: `Balanced`,
@@ -3890,17 +3860,17 @@ var Ae = [`still`, `drift`, `float`],
       },
     },
   ];
-function Le() {
-  Object.entries(Pe).forEach(([e, t]) => {
+function We() {
+  Object.entries(Ve).forEach(([e, t]) => {
     Luminous.Settings.register(e, t);
   });
 }
-var Re = `Luminous Settings`,
-  ze = `brightness`,
+var Ge = `Luminous Settings`,
+  Ke = `brightness`,
   G = `luminous-theme-modal`,
-  Be = `luminous-theme-modal-title`,
-  Ve = `luminous-theme-modal-description`,
-  He = [
+  qe = `luminous-theme-modal-title`,
+  Je = `luminous-theme-modal-description`,
+  Ye = [
     `button:not([disabled])`,
     `input:not([disabled])`,
     `[href]`,
@@ -3912,12 +3882,12 @@ var Re = `Luminous Settings`,
     { id: `motion`, label: `Motion` },
     { id: `advanced`, label: `Advanced` },
   ],
-  Ue = 32,
-  We = Fe.map((e) => e.key);
-function Ge() {
-  let e = R(),
-    t = z(),
-    n = B(),
+  Xe = 32,
+  Ze = He.map((e) => e.key);
+function Qe() {
+  let e = z(),
+    t = B(),
+    n = Fe(),
     r = V(),
     i = n(null),
     [a, o] = r(!1);
@@ -3931,7 +3901,7 @@ function Ge() {
             t = window.setTimeout(n, 250);
             return;
           }
-          let r = new Spicetify.Menu.Item(Re, !1, () => o(!0), ze);
+          let r = new Spicetify.Menu.Item(Ge, !1, () => o(!0), Ke);
           (r.register(), (i.current = r));
         };
       return (
@@ -3944,13 +3914,13 @@ function Ge() {
         }
       );
     }, []),
-    a ? e.createElement(Ke, { onClose: () => o(!1) }) : null
+    a ? e.createElement($e, { onClose: () => o(!1) }) : null
   );
 }
-function Ke({ onClose: e }) {
-  let t = R(),
-    n = z(),
-    r = B(),
+function $e({ onClose: e }) {
+  let t = z(),
+    n = B(),
+    r = Fe(),
     i = V(),
     a = r(null),
     o = r(null),
@@ -3983,7 +3953,7 @@ function Ke({ onClose: e }) {
           return;
         }
         if (t.key !== `Tab`) return;
-        let n = Array.from(a.current?.querySelectorAll(He) ?? []).filter(
+        let n = Array.from(a.current?.querySelectorAll(Ye) ?? []).filter(
           (e) => e.offsetParent !== null,
         );
         if (!n.length) {
@@ -4028,8 +3998,8 @@ function Ke({ onClose: e }) {
         className: `luminous-theme-menu`,
         role: `dialog`,
         'aria-modal': `true`,
-        'aria-labelledby': Be,
-        'aria-describedby': Ve,
+        'aria-labelledby': qe,
+        'aria-describedby': Je,
       },
       t.createElement(
         `div`,
@@ -4050,10 +4020,10 @@ function Ke({ onClose: e }) {
         t.createElement(
           `div`,
           { className: `luminous-theme-menu__title` },
-          t.createElement(`span`, { id: Be }, `Luminous`),
+          t.createElement(`span`, { id: qe }, `Luminous`),
           t.createElement(
             `small`,
-            { id: Ve },
+            { id: Je },
             `Theme preferences · v${Luminous.version}`,
           ),
         ),
@@ -4063,7 +4033,7 @@ function Ke({ onClose: e }) {
             className: `luminous-theme-menu__reset-button`,
             type: `button`,
             onClick: () => {
-              (Luminous.Settings.resetMany(We),
+              (Luminous.Settings.resetMany(Ze),
                 Spicetify.showNotification(`Luminous settings reset`));
             },
           },
@@ -4125,7 +4095,7 @@ function Ke({ onClose: e }) {
         t.createElement(
           `div`,
           { key: c, className: `luminous-theme-menu__panel-content` },
-          t.createElement(Je, { section: c }),
+          t.createElement(tt, { section: c }),
         ),
       ),
       t.createElement(
@@ -4136,8 +4106,8 @@ function Ke({ onClose: e }) {
     ),
   );
 }
-function qe() {
-  let e = R();
+function et() {
+  let e = z();
   return e.createElement(
     e.Fragment,
     null,
@@ -4154,7 +4124,7 @@ function qe() {
     e.createElement(
       `div`,
       { className: `luminous-theme-menu__preset-grid` },
-      Ie.map((t) =>
+      Ue.map((t) =>
         e.createElement(
           `button`,
           {
@@ -4174,9 +4144,9 @@ function qe() {
     ),
   );
 }
-function Je({ section: e }) {
-  let t = R();
-  if (e === `presets`) return t.createElement(qe);
+function tt({ section: e }) {
+  let t = z();
+  if (e === `presets`) return t.createElement(et);
   let n = {
       appearance: {
         title: `Appearance`,
@@ -4188,10 +4158,10 @@ function Je({ section: e }) {
       },
       advanced: {
         title: `Advanced`,
-        description: `Inspect the current runtime and copy diagnostics for troubleshooting.`,
+        description: `Tune Spotify performance and copy diagnostics for troubleshooting.`,
       },
     }[e],
-    r = Fe.filter((t) => t.section === e);
+    r = He.filter((t) => t.section === e);
   return t.createElement(
     t.Fragment,
     null,
@@ -4201,51 +4171,63 @@ function Je({ section: e }) {
       t.createElement(`h2`, null, n.title),
       t.createElement(`p`, null, n.description),
     ),
-    r.map((e) => t.createElement(Ye, { key: e.key, setting: e })),
-    e === `advanced` && t.createElement($e),
+    e === `advanced` ? t.createElement(rt, { rows: r }) : r.map(nt),
+    e === `advanced` && t.createElement(lt),
   );
 }
-function Ye({ setting: e }) {
+function nt(e) {
+  return z().createElement(it, { key: e.key, setting: e });
+}
+function rt({ rows: e }) {
+  let t = at(`spotifyOptimizations`);
+  return z().createElement(
+    z().Fragment,
+    null,
+    e.filter(({ key: e }) => t || e === `spotifyOptimizations`).map(nt),
+  );
+}
+function it({ setting: e }) {
   return e.control === `toggle`
-    ? R().createElement(Xe, { setting: e })
+    ? z().createElement(ot, { setting: e })
     : e.control === `range`
-      ? R().createElement(Ze, { setting: e })
-      : R().createElement(Qe, { setting: e });
+      ? z().createElement(st, { setting: e })
+      : z().createElement(ct, { setting: e });
 }
-function Xe({ setting: e }) {
-  let t = R(),
-    n = z(),
-    [r, i] = V()(() => Luminous.Settings.get(e.key) === !0);
+function at(e) {
+  let t = B(),
+    [n, r] = V()(() => Luminous.Settings.get(e) === !0);
   return (
-    n(
+    t(
       () =>
-        Luminous.Settings.subscribe(e.key, (e) => i(e === !0), {
-          immediate: !0,
-        }),
-      [e.key],
+        Luminous.Settings.subscribe(e, (e) => r(e === !0), { immediate: !0 }),
+      [e],
     ),
-    t.createElement(
-      `label`,
-      { className: `luminous-theme-menu__row luminous-theme-menu__toggle` },
-      t.createElement(q, { setting: e }),
-      t.createElement(
-        `span`,
-        { className: `luminous-theme-menu__switch` },
-        t.createElement(`input`, {
-          type: `checkbox`,
-          checked: r,
-          onChange: (t) =>
-            Luminous.Settings.set(e.key, t.currentTarget.checked),
-        }),
-        t.createElement(`span`),
-      ),
-    )
+    n
   );
 }
-function Ze({ setting: e }) {
-  let t = R(),
-    n = z(),
-    r = B(),
+function ot({ setting: e }) {
+  let t = z(),
+    n = at(e.key);
+  return t.createElement(
+    `label`,
+    { className: `luminous-theme-menu__row luminous-theme-menu__toggle` },
+    t.createElement(q, { setting: e }),
+    t.createElement(
+      `span`,
+      { className: `luminous-theme-menu__switch` },
+      t.createElement(`input`, {
+        type: `checkbox`,
+        checked: n,
+        onChange: (t) => Luminous.Settings.set(e.key, t.currentTarget.checked),
+      }),
+      t.createElement(`span`),
+    ),
+  );
+}
+function st({ setting: e }) {
+  let t = z(),
+    n = B(),
+    r = Fe(),
     [i, a] = V()(() => Number(Luminous.Settings.get(e.key))),
     o = r(i),
     s = r(null),
@@ -4260,7 +4242,7 @@ function Ze({ setting: e }) {
         s.current === null &&
           (s.current = window.setTimeout(() => {
             ((s.current = null), Luminous.Settings.set(e.key, o.current));
-          }, Ue)));
+          }, Xe)));
     };
   return (
     n(
@@ -4310,9 +4292,9 @@ function Ze({ setting: e }) {
     )
   );
 }
-function Qe({ setting: e }) {
-  let t = R(),
-    n = z(),
+function ct({ setting: e }) {
+  let t = z(),
+    n = B(),
     [r, i] = V()(() => String(Luminous.Settings.get(e.key)));
   return (
     n(
@@ -4351,7 +4333,7 @@ function Qe({ setting: e }) {
   );
 }
 function q({ setting: e }) {
-  let t = R();
+  let t = z();
   return t.createElement(
     `span`,
     { className: `luminous-theme-menu__copy` },
@@ -4359,13 +4341,13 @@ function q({ setting: e }) {
     t.createElement(`small`, null, e.description),
   );
 }
-function $e() {
-  let e = R(),
-    t = z(),
-    [n, r] = V()(() => et());
+function lt() {
+  let e = z(),
+    t = B(),
+    [n, r] = V()(() => ut());
   return (
     t(() => {
-      let e = () => r(et());
+      let e = () => r(ut());
       return (
         Luminous.Background.addEventListener(`change`, e),
         Luminous.Canvas.addEventListener(`mount`, e),
@@ -4408,32 +4390,33 @@ function $e() {
     )
   );
 }
-function et() {
+function ut() {
   let e = Luminous.Diagnostics.get(),
     t = e.runtime.canvasMode ?? `none`;
   return `Background: ${e.runtime.background} · Canvas: ${t} · UI: ${e.runtime.uiHealth}`;
 }
-function tt() {
+function dt() {
   return (
-    z()(() => {
-      let e = [
-        P.uiMountWatcher(),
-        P.observeCinema(),
-        P.mainViewState(),
-        P.leftSidebarState(),
-        P.playlistBackground(),
-      ];
+    B()(() => {
+      let e = te(),
+        t = [
+          F.uiMountWatcher(),
+          F.observeCinema(),
+          F.mainViewState(),
+          F.leftSidebarState(),
+          F.playlistBackground(),
+        ];
       return () => {
-        e.forEach((e) => e.disconnect());
+        (e(), t.forEach((e) => e.disconnect()));
       };
     }, []),
     null
   );
 }
 var J = `luminous-visibility-hold`;
-function nt() {
+function ft() {
   return (
-    z()(() => {
+    B()(() => {
       let e = document.documentElement,
         t = null,
         n = () => {
@@ -4467,37 +4450,36 @@ function nt() {
     null
   );
 }
-function rt() {
-  let e = R();
+function pt() {
+  let e = z();
   return e.createElement(
     e.Fragment,
     null,
-    e.createElement(Oe),
-    e.createElement(tt),
-    e.createElement(nt),
-    e.createElement(Ce),
-    e.createElement(Ge),
+    e.createElement(dt),
+    e.createElement(ft),
+    e.createElement(Ie),
+    e.createElement(Qe),
   );
 }
 var Y = `luminous-react-root`,
-  it = 15e3,
+  mt = 15e3,
   X = null,
   Z = 0,
   Q = null;
-function at() {
+function ht() {
   let e = ++Z;
-  (lt(),
-    ct(e)
+  (yt(),
+    vt(e)
       .then(() => {
-        e === Z && st();
+        e === Z && (Luminous.Settings.init(), _t());
       })
       .catch((t) => {
         e === Z &&
           Luminous.Logger.error(`Runtime`, `Failed to mount application`, t);
       }));
 }
-function ot() {
-  if ((Z++, lt(), X?.unmount)) (X.unmount(), (X = null));
+function gt() {
+  if ((Z++, yt(), X?.unmount)) (X.unmount(), (X = null));
   else if (typeof Spicetify < `u` && Spicetify.ReactDOM) {
     let e = document.getElementById(Y);
     e &&
@@ -4506,11 +4488,11 @@ function ot() {
   }
   document.getElementById(Y)?.remove();
 }
-function st() {
-  let e = R(),
+function _t() {
+  let e = z(),
     { ReactDOM: t } = Spicetify,
-    n = ut(),
-    r = e.createElement(rt);
+    n = bt(),
+    r = e.createElement(pt);
   if (t.createRoot) {
     let e = X ?? t.createRoot(n);
     ((X = e), e.render(r));
@@ -4518,7 +4500,7 @@ function st() {
   }
   t.render(r, n);
 }
-function ct(e) {
+function vt(e) {
   return new Promise((t, n) => {
     let r = performance.now(),
       i = () => {
@@ -4535,7 +4517,7 @@ function ct(e) {
           t();
           return;
         }
-        if (performance.now() - r > it) {
+        if (performance.now() - r > mt) {
           n(Error(`Spicetify React runtime not available`));
           return;
         }
@@ -4544,10 +4526,10 @@ function ct(e) {
     i();
   });
 }
-function lt() {
+function yt() {
   Q !== null && (cancelAnimationFrame(Q), (Q = null));
 }
-function ut() {
+function bt() {
   let e = document.getElementById(Y);
   return (
     e ||
@@ -4558,11 +4540,11 @@ function ut() {
     e
   );
 }
-var dt =
-    `luminous-runtime-active.luminous-bootstrap-pending.hideDynamicBackground.luminous-dynamic-palette.luminous-palette-transitioning.luminous-track-changing.luminous-glass-highlights.luminous-reduce-motion.luminous-runtime-suspended.luminous-settings-open.luminous-document-hidden.luminous-visibility-hold.luminous-parallax-enabled.luminous-source-auto.luminous-source-artwork.luminous-motion-still.luminous-motion-drift.luminous-motion-float.luminous-motion-orbit.luminous-quality-full.luminous-quality-balanced.luminous-quality-lite.luminous-effect-aurora.luminous-effect-ember.luminous-effect-bloom.luminous-effect-prism.luminous-effect-halo.luminous-effect-nebula.luminous-effect-energy-soft.luminous-effect-energy-flow.luminous-effect-energy-vivid.luminous-effect-tone-dark.luminous-effect-tone-balanced.luminous-effect-tone-light`.split(
+var xt =
+    `luminous-runtime-active.hideDynamicBackground.luminous-dynamic-palette.luminous-palette-transitioning.luminous-track-changing.luminous-glass-highlights.luminous-reduce-motion.luminous-runtime-suspended.luminous-settings-open.luminous-document-hidden.luminous-visibility-hold.luminous-parallax-enabled.luminous-source-auto.luminous-source-artwork.luminous-motion-still.luminous-motion-drift.luminous-motion-float.luminous-motion-orbit.luminous-quality-full.luminous-quality-balanced.luminous-quality-lite.luminous-effect-aurora.luminous-effect-ember.luminous-effect-bloom.luminous-effect-prism.luminous-effect-halo.luminous-effect-nebula.luminous-effect-energy-soft.luminous-effect-energy-flow.luminous-effect-energy-vivid.luminous-effect-tone-dark.luminous-effect-tone-balanced.luminous-effect-tone-light`.split(
       `.`,
     ),
-  ft = [
+  St = [
     `--luminous-background`,
     `--luminous-background-blur`,
     `--luminous-background-brightness`,
@@ -4578,37 +4560,41 @@ var dt =
     `--luminous-parallax-x`,
     `--luminous-parallax-y`,
   ],
-  $ = !1;
-function pt() {
-  if ($) return;
-  (($ = !0),
-    ot(),
+  Ct = !1,
+  $;
+function wt() {
+  if (Ct) return;
+  ((Ct = !0),
+    $?.(),
+    ($ = void 0),
+    gt(),
     Luminous.Background.destroy(),
     Luminous.Palette.clear(),
     Luminous.Canvas.destroy(),
     Luminous.Song.destroy(),
     Luminous.Settings.destroy(),
-    T.destroy(),
-    _.destroy());
+    O.destroy(),
+    b.destroy());
   let e = document.documentElement;
-  (dt.forEach((t) => e.classList.remove(t)),
-    ft.forEach((t) => e.style.removeProperty(t)),
+  (e.classList.remove(...xt),
+    St.forEach((t) => e.style.removeProperty(t)),
     Luminous.Logger.info(`Runtime`, `Destroyed`));
 }
-function mt() {
-  (($ = !1),
-    document.documentElement.classList.add(
-      `luminous-runtime-active`,
-      `luminous-bootstrap-pending`,
-    ));
+function Tt(e) {
+  ((Ct = !1),
+    document.documentElement.classList.add(`luminous-runtime-active`),
+    e ||
+      ($ = Ne(() => {
+        $ = void 0;
+      })));
 }
-(be(),
-  xe(pt),
-  mt(),
+var Et = Oe();
+(ke(wt),
   Luminous.Logger.printBanner(),
-  Le(),
-  Luminous.Settings.init(),
+  We(),
+  typeof Spicetify < `u` && Spicetify.LocalStorage && Luminous.Settings.init(),
+  Tt(Et),
   Luminous.Song.init().catch((e) => {
     Luminous.Logger.error(`Song`, `Initialization failed`, e);
   }),
-  at());
+  ht());
